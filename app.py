@@ -42,6 +42,27 @@ def create_app():
         uri = uri.replace('postgresql://', 'postgresql+psycopg2://', 1)
     app.config['SQLALCHEMY_DATABASE_URI'] = uri
 
+    # Conexiones a la base de datos resistentes: Neon corta las conexiones
+    # inactivas y la primera peticion despues fallaba con "Error interno".
+    # pool_pre_ping verifica la conexion antes de usarla y la renueva si murio.
+    if uri.startswith('postgresql'):
+        app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+            'pool_pre_ping': True,
+            'pool_recycle': 240,
+            'pool_size': 5,
+            'max_overflow': 10,
+            'pool_timeout': 20,
+            'connect_args': {
+                'connect_timeout': 10,
+                'keepalives': 1,
+                'keepalives_idle': 30,
+                'keepalives_interval': 10,
+                'keepalives_count': 5,
+            },
+        }
+    else:
+        app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'pool_pre_ping': True}
+
     db.init_app(app)
     migrate.init_app(app, db)
 
@@ -86,7 +107,7 @@ def create_app():
     import hashlib as _hl
     def _asset_version():
         h = _hl.md5()
-        for rel in ('css/styles.css', 'pwa/sw.js'):
+        for rel in ('css/styles.css', 'pwa/sw.js', 'js/app-core.js'):
             try:
                 with open(os.path.join(app.static_folder, rel), 'rb') as fh:
                     h.update(fh.read())
@@ -97,7 +118,8 @@ def create_app():
 
     @app.context_processor
     def _inject_asset_version():
-        return {'asset_v': ASSET_V}
+        from routes.main import foto_url
+        return {'asset_v': ASSET_V, 'foto_url': foto_url}
 
     # ---------- App instalable (PWA) ----------
     from flask import send_from_directory, make_response
@@ -127,6 +149,16 @@ def create_app():
     @app.route('/favicon.ico')
     def favicon():
         return send_from_directory(os.path.join(app.static_folder, 'icons'), 'favicon-64.png', mimetype='image/png')
+
+    @app.route('/api/ping')
+    def ping():
+        # Liviano: mantiene la app y la conexion a la base de datos activas
+        try:
+            db.session.execute(text('SELECT 1'))
+            return {'ok': True}
+        except Exception:
+            db.session.rollback()
+            return {'ok': False}, 503
 
     @app.route('/api/health')
     def health():

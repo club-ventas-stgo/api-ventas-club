@@ -9,7 +9,7 @@
 <div class="tile mb-3" style="padding: 0.75rem 1rem;">
     <div class="d-flex align-items-center">
         {% if stand.foto %}
-        <img src="{{ stand.foto }}" alt="{{ stand.nombre }}" class="me-2" style="width: 44px; height: 44px; object-fit: cover; border-radius: 12px;">
+        <img src="{{ foto_url(stand, 'stand') }}" alt="{{ stand.nombre }}" class="me-2" style="width: 44px; height: 44px; object-fit: cover; border-radius: 12px;">
         {% else %}
         <div class="me-2 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #667eea, #764ba2);">
             <i class="bi bi-shop text-white"></i>

@@ -229,7 +229,7 @@
                     <ul class="pedido-items">
                         {% for d in p.detalles %}
                         <li>
-                            {% if d.producto and d.producto.foto %}<img src="{{ d.producto.foto }}" class="pedido-item-foto">{% endif %}
+                            {% if d.producto and d.producto.foto %}<img src="{{ foto_url(d.producto, 'producto') }}" loading="lazy" class="pedido-item-foto">{% endif %}
                             <span><strong>{{ d.cantidad }}x</strong> {{ d.nombre_producto }}</span>
                         </li>
                         {% endfor %}
@@ -274,7 +274,7 @@
                     <ul class="pedido-items">
                         {% for d in p.detalles %}
                         <li>
-                            {% if d.producto and d.producto.foto %}<img src="{{ d.producto.foto }}" class="pedido-item-foto">{% endif %}
+                            {% if d.producto and d.producto.foto %}<img src="{{ foto_url(d.producto, 'producto') }}" loading="lazy" class="pedido-item-foto">{% endif %}
                             <span><strong>{{ d.cantidad }}x</strong> {{ d.nombre_producto }}</span>
                         </li>
                         {% endfor %}
@@ -308,7 +308,7 @@
 
     const PRODUCT_PHOTOS = {
     {% for p in productos %}{% if p.foto %}
-        '{{ p.nombre|e }}': '{{ p.foto }}',
+        '{{ p.nombre|e }}': '{{ foto_url(p, 'producto') }}',
     {% endif %}{% endfor %}
     };
 

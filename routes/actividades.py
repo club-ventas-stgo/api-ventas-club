@@ -15,7 +15,10 @@ import secrets
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+import unicodedata
+
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, send_file, abort
+from sqlalchemy import update, case, func
 
 from app import db
 from models import ActividadConfig, ActividadRegistro, TorneoPartido, RifaPremio, RifaSorteo
@@ -42,6 +45,27 @@ def _volver(codigo, tab, anchor=None):
     if anchor:
         url += f'#{anchor}'
     return redirect(url)
+
+
+def bump(stand_id):
+    """Sube la version de actividades del stand (dentro de la misma transaccion).
+    Los celulares la consultan cada pocos segundos para actualizarse solos."""
+    db.session.execute(
+        update(ActividadConfig)
+        .where(ActividadConfig.stand_id == stand_id)
+        .values(version=func.coalesce(ActividadConfig.version, 0) + 1)
+    )
+
+
+def version_actual(stand_id):
+    v = db.session.query(ActividadConfig.version).filter_by(stand_id=stand_id).scalar()
+    return v or 0
+
+
+def normalizar(texto):
+    t = unicodedata.normalize('NFD', (texto or '').lower().strip())
+    t = ''.join(c for c in t if unicodedata.category(c) != 'Mn')
+    return ' '.join(t.split())
 
 
 def get_config(stand):
@@ -301,7 +325,16 @@ def index(codigo):
                            ganador_por_premio=ganador_por_premio,
                            ganadores_ids=ganadores_ids,
                            rifa_pagados=rifa_pagados,
-                           total_recaudado=sum(resumen[t]['recaudado'] for t in TIPOS))
+                           total_recaudado=sum(resumen[t]['recaudado'] for t in TIPOS),
+                           version=config.version or 0)
+
+
+@actividades_bp.route('/<codigo>/actividades/estado')
+def estado(codigo):
+    stand = get_stand_or_404(codigo)
+    resp = jsonify({'version': version_actual(stand.id)})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 
 @actividades_bp.route('/<codigo>/actividades/config', methods=['POST'])
@@ -316,6 +349,7 @@ def guardar_config(codigo):
         nombre = (request.form.get('torneo_nombre') or '').strip()
         if nombre:
             config.torneo_nombre = nombre[:100]
+        bump(stand.id)
         db.session.commit()
         flash('Configuración guardada. Las nuevas cuotas aplican a los próximos registros.', 'success')
     except Exception:
@@ -341,26 +375,42 @@ def registrar(codigo, tipo):
         return _volver(codigo, tipo)
     cantidad = 1 if tipo == 'torneo' else _parse_int(request.form.get('cantidad'), 1, 1)
     cantidad = min(cantidad, 500)
+    client_token = (request.form.get('_token') or '').strip()[:64] or None
+    # En fila por stand: un reintento que llega mientras el primero se guarda no duplica
+    db.session.query(ActividadConfig).filter_by(stand_id=stand.id).with_for_update().first()
+    if client_token:
+        ya = ActividadRegistro.query.filter_by(stand_id=stand.id, client_token=client_token).first()
+        if ya:
+            flash(f'Registro guardado: {ya.nombre}', 'success')
+            return _volver(codigo, tipo, f'reg-{ya.id}')
+
+    homonimos = [r for r in ActividadRegistro.query.filter_by(stand_id=stand.id, tipo=tipo).all()
+                 if normalizar(r.nombre) == normalizar(nombre)]
+
     reg = ActividadRegistro(
         stand_id=stand.id, tipo=tipo, nombre=nombre[:100],
         descripcion=(request.form.get('descripcion') or '').strip()[:200] or None,
-        cantidad=cantidad, monto=cantidad * config.cuota(tipo),
+        cantidad=cantidad, monto=cantidad * config.cuota(tipo), client_token=client_token,
     )
     _aplicar_pago(reg, request.form.get('pago', 'pendiente'))
     try:
         db.session.add(reg)
+        bump(stand.id)
         db.session.commit()
-        msg = f'Registro guardado: {reg.nombre}'
-        if tipo == 'torneo' and TorneoPartido.query.filter_by(stand_id=stand.id).count():
-            msg += ' (ojo: las llaves ya están hechas; queda fuera hasta que las vuelvas a sortear)'
-            flash(msg + '.', 'warning')
-        else:
-            flash(msg + '.', 'success')
     except Exception:
         db.session.rollback()
         logging.exception('Error registrando en actividad')
-        flash('No se pudo registrar.', 'danger')
-    return _volver(codigo, tipo, f'reg-{reg.id}' if reg.id else None)
+        flash('No se pudo guardar. Revisa tu conexión e intenta de nuevo (no se duplicará).', 'danger')
+        return _volver(codigo, tipo)
+
+    if homonimos:
+        flash(f'Ojo: ya había otra persona llamada "{homonimos[0].nombre}". Se guardó igual; '
+              f'si fue un error, elimina el repetido.', 'warning')
+    elif tipo == 'torneo' and TorneoPartido.query.filter_by(stand_id=stand.id).count():
+        flash(f'Registro guardado: {reg.nombre} (ojo: las llaves ya están hechas; queda fuera hasta que las vuelvas a sortear).', 'warning')
+    else:
+        flash(f'Registro guardado: {reg.nombre}', 'success')
+    return _volver(codigo, tipo, f'reg-{reg.id}')
 
 
 @actividades_bp.route('/<codigo>/actividades/registro/<int:reg_id>/editar', methods=['POST'])
@@ -382,6 +432,7 @@ def editar_registro(codigo, reg_id):
     if 'pago' in request.form:
         _aplicar_pago(reg, request.form.get('pago'))
     try:
+        bump(stand.id)
         db.session.commit()
         flash('Registro actualizado.', 'success')
     except Exception:
@@ -396,15 +447,17 @@ def cambiar_pago(codigo, reg_id):
     reg = ActividadRegistro.query.filter_by(id=reg_id, stand_id=stand.id).first_or_404()
     _aplicar_pago(reg, request.form.get('pago', 'pendiente'))
     try:
+        bump(stand.id)
         db.session.commit()
     except Exception:
         db.session.rollback()
         if _is_ajax():
-            return jsonify({'success': False, 'error': 'No se pudo guardar el pago.'}), 500
+            return jsonify({'success': False, 'error': 'No se pudo guardar el pago. Revisa tu conexión e intenta de nuevo.'}), 500
         flash('No se pudo guardar el pago.', 'danger')
         return _volver(codigo, reg.tipo, f'reg-{reg.id}')
     if _is_ajax():
-        return jsonify({'success': True, 'estado_pago': reg.estado_pago, 'metodo_pago': reg.metodo_pago})
+        return jsonify({'success': True, 'estado_pago': reg.estado_pago, 'metodo_pago': reg.metodo_pago,
+                        'version': version_actual(stand.id)})
     return _volver(codigo, reg.tipo, f'reg-{reg.id}')
 
 
@@ -429,6 +482,7 @@ def eliminar_registro(codigo, reg_id):
     try:
         nombre = reg.nombre
         db.session.delete(reg)
+        bump(stand.id)
         db.session.commit()
         flash(f'Registro eliminado: {nombre}.', 'success')
     except Exception:
@@ -457,6 +511,7 @@ def generar_llaves(codigo):
         TorneoPartido.query.filter_by(stand_id=stand.id).delete(synchronize_session=False)
         for p in construir_llave(stand.id, ids):
             db.session.add(p)
+        bump(stand.id)
         db.session.commit()
         tamano = 1 << math.ceil(math.log2(len(ids)))
         byes = tamano - len(ids)
@@ -476,6 +531,7 @@ def reiniciar_llaves(codigo):
     stand = get_stand_or_404(codigo)
     try:
         TorneoPartido.query.filter_by(stand_id=stand.id).delete(synchronize_session=False)
+        bump(stand.id)
         db.session.commit()
         flash('Llaves eliminadas. Los inscritos se mantienen.', 'success')
     except Exception:
@@ -494,18 +550,25 @@ def sumar_punto(codigo, partido_id):
     p = _get_partido(stand, partido_id)
     if p.es_bye or not p.jugador1_id or not p.jugador2_id:
         return jsonify({'success': False, 'error': 'El partido aún no tiene ambos jugadores.'}), 400
-    if p.estado == 'finalizado':
-        return jsonify({'success': False, 'error': 'El partido ya terminó. Deshaz el resultado para editar.'}), 400
     jugador = request.form.get('jugador')
-    delta = 1 if request.form.get('delta', '1') != '-1' else -1
-    if jugador == '1':
-        p.puntos1 = max(0, (p.puntos1 or 0) + delta)
-    elif jugador == '2':
-        p.puntos2 = max(0, (p.puntos2 or 0) + delta)
-    else:
+    if jugador not in ('1', '2'):
         return jsonify({'success': False, 'error': 'Jugador inválido.'}), 400
+    delta = 1 if request.form.get('delta', '1') != '-1' else -1
+    col = TorneoPartido.puntos1 if jugador == '1' else TorneoPartido.puntos2
+    nuevo = func.coalesce(col, 0) + delta
+    # Suma atomica en la base de datos: si dos celulares tocan a la vez, no se pierde ningun punto
+    res = db.session.execute(
+        update(TorneoPartido)
+        .where(TorneoPartido.id == p.id, TorneoPartido.estado == 'pendiente')
+        .values({col: case((nuevo < 0, 0), else_=nuevo)})
+    )
+    if res.rowcount == 0:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': 'El partido ya terminó. Deshaz el resultado para editar.'}), 400
+    bump(stand.id)
     db.session.commit()
-    return jsonify({'success': True, 'puntos1': p.puntos1, 'puntos2': p.puntos2})
+    db.session.refresh(p)
+    return jsonify({'success': True, 'puntos1': p.puntos1, 'puntos2': p.puntos2, 'version': version_actual(stand.id)})
 
 
 @actividades_bp.route('/<codigo>/actividades/torneo/partido/<int:partido_id>/marcador', methods=['POST'])
@@ -517,6 +580,7 @@ def fijar_marcador(codigo, partido_id):
         return _volver(codigo, 'torneo', f'partido-{p.id}')
     p.puntos1 = _parse_int(request.form.get('puntos1'), p.puntos1 or 0, 0)
     p.puntos2 = _parse_int(request.form.get('puntos2'), p.puntos2 or 0, 0)
+    bump(stand.id)
     db.session.commit()
     return _volver(codigo, 'torneo', f'partido-{p.id}')
 
@@ -536,15 +600,23 @@ def marcar_ganador(codigo, partido_id):
         abort(400)
     ganador_id = p.jugador1_id if jugador == '1' else p.jugador2_id
     try:
-        p.ganador_id = ganador_id
-        p.estado = 'finalizado'
-        p.finalizado_at = datetime.now(timezone.utc)
+        # Solo si sigue pendiente: si otro celular ya lo marco, no se pisa
+        res = db.session.execute(
+            update(TorneoPartido)
+            .where(TorneoPartido.id == p.id, TorneoPartido.estado == 'pendiente')
+            .values(ganador_id=ganador_id, estado='finalizado', finalizado_at=datetime.now(timezone.utc))
+        )
+        if res.rowcount == 0:
+            db.session.rollback()
+            flash('Ese partido ya tenía ganador (lo marcaron desde otro celular).', 'warning')
+            return _volver(codigo, 'torneo', f'partido-{p.id}')
         sig = _siguiente_partido(p)
         if sig:
             if p.posicion % 2 == 0:
                 sig.jugador1_id = ganador_id
             else:
                 sig.jugador2_id = ganador_id
+        bump(stand.id)
         db.session.commit()
         ganador = p.jugador1 if jugador == '1' else p.jugador2
         if sig is None:
@@ -554,7 +626,7 @@ def marcar_ganador(codigo, partido_id):
     except Exception:
         db.session.rollback()
         logging.exception('Error marcando ganador')
-        flash('No se pudo registrar el ganador.', 'danger')
+        flash('No se pudo registrar el ganador. Revisa tu conexión e intenta de nuevo.', 'danger')
     return _volver(codigo, 'torneo', f'partido-{p.id}')
 
 
@@ -580,6 +652,7 @@ def deshacer_ganador(codigo, partido_id):
         p.ganador_id = None
         p.estado = 'pendiente'
         p.finalizado_at = None
+        bump(stand.id)
         db.session.commit()
         flash(f'Resultado del partido #{p.numero} deshecho.', 'success')
     except Exception:
@@ -601,6 +674,7 @@ def agregar_premio(codigo):
         return _volver(codigo, 'rifa', 'premios')
     orden = (db.session.query(db.func.max(RifaPremio.orden)).filter_by(stand_id=stand.id).scalar() or 0) + 1
     db.session.add(RifaPremio(stand_id=stand.id, nombre=nombre[:150], orden=orden))
+    bump(stand.id)
     db.session.commit()
     flash('Premio agregado.', 'success')
     return _volver(codigo, 'rifa', 'premios')
@@ -613,6 +687,7 @@ def editar_premio(codigo, premio_id):
     nombre = (request.form.get('nombre') or '').strip()
     if nombre:
         premio.nombre = nombre[:150]
+        bump(stand.id)
         db.session.commit()
         flash('Premio actualizado.', 'success')
     return _volver(codigo, 'rifa', 'premios')
@@ -627,6 +702,7 @@ def eliminar_premio(codigo, premio_id):
         return _volver(codigo, 'rifa', 'premios')
     RifaSorteo.query.filter_by(premio_id=premio.id).update({'premio_id': None}, synchronize_session=False)
     db.session.delete(premio)
+    bump(stand.id)
     db.session.commit()
     flash('Premio eliminado.', 'success')
     return _volver(codigo, 'rifa', 'premios')
@@ -635,8 +711,10 @@ def eliminar_premio(codigo, premio_id):
 @actividades_bp.route('/<codigo>/actividades/rifa/sortear', methods=['POST'])
 def sortear(codigo):
     stand = get_stand_or_404(codigo)
+    # Bloquea el premio mientras se sortea: si dos celulares tocan "Sortear" a la vez,
+    # solo uno gana; el otro recibe el aviso de que ya tiene ganador.
     premio = RifaPremio.query.filter_by(id=_parse_int(request.form.get('premio_id'), 0),
-                                        stand_id=stand.id).first()
+                                        stand_id=stand.id).with_for_update().first()
 
     def error(msg, status=400):
         if _is_ajax():
@@ -670,6 +748,7 @@ def sortear(codigo):
         participantes_en_sorteo=len(participantes), numeros_en_sorteo=len(bolsa),
     )
     db.session.add(sorteo)
+    bump(stand.id)
     db.session.commit()
 
     if _is_ajax():
@@ -694,6 +773,7 @@ def anular_sorteo(codigo, sorteo_id):
     if not sorteo.anulado:
         sorteo.anulado = True
         sorteo.motivo_anulacion = (request.form.get('motivo') or '').strip()[:200] or None
+        bump(stand.id)
         db.session.commit()
         flash(f'Sorteo de "{sorteo.premio_nombre}" anulado. Queda en el historial y puedes volver a sortear.', 'success')
     return _volver(codigo, 'rifa', 'historial')

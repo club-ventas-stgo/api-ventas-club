@@ -11,6 +11,7 @@ class Stand(db.Model):
     codigo_acceso = db.Column(db.String(10), unique=True, nullable=False)
     inversion = db.Column(db.Integer, default=0)
     activo = db.Column(db.Boolean, default=True)
+    client_token = db.Column(db.String(64), nullable=True, index=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     productos = db.relationship('Producto', backref='stand', lazy='dynamic')
@@ -30,6 +31,7 @@ class Producto(db.Model):
     stock = db.Column(db.Integer, nullable=True)  # NULL = sin limite de stock
     foto = db.Column(db.Text)
     activo = db.Column(db.Boolean, default=True)
+    client_token = db.Column(db.String(64), nullable=True, index=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     @property
@@ -78,6 +80,7 @@ class Venta(db.Model):
     total_final = db.Column(db.Integer, nullable=False)
     estado_entrega = db.Column(db.String(20), default='pendiente')
     notas = db.Column(db.Text)
+    client_token = db.Column(db.String(64), nullable=True, index=True)  # evita ventas duplicadas por doble toque o reintento
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     detalles = db.relationship('DetalleVenta', backref='venta', lazy='select')
@@ -151,6 +154,7 @@ class ActividadConfig(db.Model):
     cuota_inflable = db.Column(db.Integer, default=1000)
     cuota_rifa = db.Column(db.Integer, default=1000)
     torneo_nombre = db.Column(db.String(100), default='Torneo de Ping Pong')
+    version = db.Column(db.Integer, default=0)  # sube con cada cambio: los celulares se actualizan solos
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     def cuota(self, tipo):
@@ -175,6 +179,7 @@ class ActividadRegistro(db.Model):
     estado_pago = db.Column(db.String(20), default='pendiente')  # pendiente | pagado
     metodo_pago = db.Column(db.String(20), nullable=True)  # efectivo | transferencia
     pagado_at = db.Column(db.DateTime, nullable=True)
+    client_token = db.Column(db.String(64), nullable=True, index=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     @property

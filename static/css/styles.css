@@ -1723,3 +1723,18 @@ img {
 .act-step { width: 34px; border: 0; background: #f1f3f5; font-size: 1.15rem; font-weight: 700; color: #1a1a2e; }
 .act-step:active { background: #dee2e6; }
 .act-stepper-label { font-size: 0.65rem; color: #8e8e93; text-align: center; margin-top: 2px; }
+
+/* Indicador "En vivo" */
+.act-live {
+    display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; margin-left: 6px;
+    font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    color: #1e7b36; background: #e3f8e9; border-radius: 999px; padding: 2px 7px;
+}
+.act-live-dot { width: 6px; height: 6px; border-radius: 50%; background: #34c759; animation: livePulse 1.6s infinite; }
+.act-live.pending { color: #b35c00; background: #fff0db; }
+.act-live.pending .act-live-dot { background: #ff9500; }
+.act-live.off { color: #8e8e93; background: #f1f3f5; }
+.act-live.off .act-live-dot { background: #adb5bd; animation: none; }
+@keyframes livePulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+.btn-compartir { border-radius: 10px; padding-left: 0.55rem; padding-right: 0.55rem; }

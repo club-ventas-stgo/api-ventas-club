@@ -11,10 +11,13 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h5 class="mb-0 fw-bold"><i class="bi bi-folder2-open"></i> Registros Diarios</h5>
     {% if dias %}
+    <div class="d-flex gap-1">
     <a href="{{ url_for('registros.exportar_todo_excel', codigo=stand.codigo_acceso) }}"
        class="btn btn-sm btn-success" style="border-radius: 10px;">
         <i class="bi bi-file-earmark-excel"></i> Exportar Todo
     </a>
+        <a href="{{ url_for('registros.exportar_todo_excel', codigo=stand.codigo_acceso) }}" data-compartir onclick="event.stopPropagation();" class="btn btn-sm btn-outline-success btn-compartir" title="Compartir Excel (WhatsApp, correo...)" aria-label="Compartir Excel"><i class="bi bi-share-fill"></i></a>
+    </div>
     {% endif %}
 </div>
 
@@ -67,11 +70,14 @@
         <div class="text-end flex-shrink-0 ms-2">
             <div class="fw-bold text-success" style="font-size: 1.1rem;">${{ '{:,}'.format(dia.total_recaudado) }}</div>
             <div class="d-flex gap-1 justify-content-end">
+                <div class="d-flex gap-1">
                 <a href="{{ url_for('registros.exportar_dia_excel', codigo=stand.codigo_acceso, fecha=dia.fecha) }}"
                    class="btn btn-sm btn-outline-success" style="border-radius: 8px; font-size: 0.65rem; padding: 0.15rem 0.4rem;"
                    onclick="event.stopPropagation();">
                     <i class="bi bi-download"></i> Excel
                 </a>
+        <a href="{{ url_for('registros.exportar_dia_excel', codigo=stand.codigo_acceso, fecha=dia.fecha) }}" data-compartir onclick="event.stopPropagation();" class="btn btn-sm btn-outline-success btn-compartir" title="Compartir Excel (WhatsApp, correo...)" aria-label="Compartir Excel"><i class="bi bi-share-fill"></i></a>
+                </div>
                 <button type="button" class="btn btn-sm btn-outline-danger" style="border-radius: 8px; font-size: 0.65rem; padding: 0.15rem 0.4rem;"
                         onclick="event.stopPropagation(); document.getElementById('eliminar-fecha').value='{{ dia.fecha }}'; document.getElementById('eliminar-fecha-label').textContent='{{ dia.fecha_formato }}'; document.getElementById('eliminar-count').textContent='{{ dia.total_ventas }}'; new bootstrap.Modal(document.getElementById('modal-eliminar-registro')).show();">
                     <i class="bi bi-trash"></i>

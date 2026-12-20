@@ -37,7 +37,7 @@
                 <button type="button" class="btn btn-outline-primary producto-btn w-100 h-100 d-flex flex-column align-items-center justify-content-center"
                         data-id="{{ p.id }}" data-nombre="{{ p.nombre }}" data-precio="{{ p.precio }}">
                     {% if p.foto %}
-                    <img src="{{ p.foto }}" class="mb-1">
+                    <img src="{{ foto_url(p, 'producto') }}" loading="lazy" class="mb-1">
                     {% endif %}
                     <small class="fw-bold lh-sm text-center" style="font-size: 0.72rem;">{{ p.nombre }}</small>
                     <span class="text-success fw-bold" style="font-size: 0.78rem;">${{ '{:,}'.format(p.precio) }}</span>

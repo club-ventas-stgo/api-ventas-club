@@ -190,7 +190,13 @@ def actualizar_inversion(codigo, sesion_id):
     stand = get_stand_or_404(codigo)
     try:
         sesion = SesionVenta.query.filter_by(id=sesion_id, stand_id=stand.id).first_or_404()
-        inversion = int(request.form.get('inversion', 0))
+        from routes.utils import parse_monto
+        inversion = parse_monto(request.form.get('inversion', 0))
+        if inversion is None or inversion < 0:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return jsonify({'success': False, 'error': 'Escribe la inversión solo con números (ej: 15000 o 15.000).'}), 400
+            flash('Escribe la inversión solo con números (ej: 15000 o 15.000).', 'danger')
+            return redirect(url_for('sesiones.detalle', codigo=codigo, sesion_id=sesion_id))
         sesion.inversion = inversion
         db.session.commit()
 

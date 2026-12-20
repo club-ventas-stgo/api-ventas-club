@@ -48,7 +48,7 @@
 <!-- ==================== TAB: REGISTRAR ==================== -->
 <div class="tab-panel active" id="panel-registrar">
     <div class="ctrl-form">
-        <form id="form-venta-ctrl">
+        <form id="form-venta-ctrl" method="post">
             <input type="hidden" name="items" id="ctrl-items-json">
             <div class="ctrl-card">
                 {% if promociones_activas %}
@@ -66,7 +66,7 @@
                     <button type="button" class="ctrl-prod {{ 'opacity-50' if p.stock_disponible is not none and p.stock_disponible <= 0 }}"
                             data-id="{{ p.id }}" data-nombre="{{ p.nombre }}" data-precio="{{ p.precio }}" data-stock="{{ p.stock_disponible if p.stock_disponible is not none else '' }}"
                             {{ 'disabled' if p.stock_disponible is not none and p.stock_disponible <= 0 }}>
-                        {% if p.foto %}<img src="{{ p.foto }}">{% endif %}
+                        {% if p.foto %}<img src="{{ foto_url(p, 'producto') }}" loading="lazy">{% endif %}
                         <span class="ctrl-prod-name">{{ p.nombre }}</span>
                         <span class="ctrl-prod-price">${{ '{:,}'.format(p.precio) }}</span>
                         {% if p.stock_disponible is not none and p.stock_disponible <= 10 %}
@@ -149,7 +149,7 @@
     <div class="modal fade" id="modal-agregar-prod" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
-                <form onsubmit="return crearProducto(event)" enctype="multipart/form-data">
+                <form method="post" onsubmit="return crearProducto(event)" enctype="multipart/form-data">
                     <div class="modal-header py-2">
                         <h6 class="modal-title fw-bold"><i class="bi bi-plus-circle"></i> Nuevo Producto</h6>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -161,11 +161,11 @@
                         </div>
                         <div class="mb-2">
                             <label class="form-label small fw-semibold">Precio ($)</label>
-                            <input type="number" class="form-control" name="precio" required min="0" placeholder="500" style="border-radius: 12px;">
+                            <input type="text" inputmode="numeric" autocomplete="off" class="form-control" name="precio" required min="0" placeholder="500" style="border-radius: 12px;">
                         </div>
                         <div class="mb-2">
                             <label class="form-label small fw-semibold">Stock (vacio = sin limite)</label>
-                            <input type="number" class="form-control" name="stock" min="0" placeholder="Ej: 50" style="border-radius: 12px;">
+                            <input type="text" inputmode="numeric" autocomplete="off" class="form-control" name="stock" min="0" placeholder="Ej: 50" style="border-radius: 12px;">
                         </div>
                         <div>
                             <label class="form-label small fw-semibold">Foto (opcional)</label>
@@ -189,7 +189,7 @@
     <div class="modal fade" id="modal-promo" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
-                <form onsubmit="return crearPromo(event)">
+                <form method="post" onsubmit="return crearPromo(event)">
                     <div class="modal-header py-2">
                         <h6 class="modal-title fw-bold"><i class="bi bi-tag"></i> Nueva Promocion</h6>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -241,7 +241,7 @@ const SESION_ID = {{ sesion_id|default('null', true) }};
 // Products data for inline editing
 const PRODUCTOS_DATA = {
 {% for p in productos_activos %}
-    {{ p.id }}: {id: {{ p.id }}, nombre: '{{ p.nombre|e }}', precio: {{ p.precio }}, foto: {% if p.foto %}'{{ p.foto[:60] }}...'{% else %}null{% endif %}, stock: {{ p.stock_disponible if p.stock_disponible is not none else 'null' }}},
+    {{ p.id }}: {id: {{ p.id }}, nombre: '{{ p.nombre|e }}', precio: {{ p.precio }}, foto: {% if p.foto %}'{{ foto_url(p, 'producto') }}'{% else %}null{% endif %}, stock: {{ p.stock_disponible if p.stock_disponible is not none else 'null' }}},
 {% endfor %}
 };
 
@@ -279,7 +279,7 @@ function showToast(msg, type = 'success') {
             <div class="d-flex"><div class="toast-body py-2">${msg}</div>
             <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>
         </div>`);
-    setTimeout(() => { const el = document.getElementById(id); if (el) el.remove(); }, 3000);
+    setTimeout(() => { const el = document.getElementById(id); if (el) el.remove(); }, type === 'success' ? 3000 : 8000);
 }
 
 function fmt(n) { return '$' + n.toLocaleString('es-CL'); }
@@ -343,7 +343,8 @@ document.getElementById('form-venta-ctrl').addEventListener('submit', function(e
     .then(r => r.json())
     .then(data => {
         if (data.success) {
-            showToast(`Venta #${data.numero_orden} creada!`);
+            window.VC && VC.renovarToken(document.getElementById('form-venta-ctrl'));
+            showToast(`Venta #${data.numero_orden} ${data.duplicado ? 'ya estaba guardada' : 'creada!'}`);
             Object.keys(items).forEach(k => delete items[k]);
             renderCart();
             document.getElementById('ctrl-cliente').value = '';
@@ -352,7 +353,7 @@ document.getElementById('form-venta-ctrl').addEventListener('submit', function(e
             refreshVentas();
         } else { showToast(data.error || 'Error', 'error'); document.getElementById('btn-confirmar').disabled = false; }
     })
-    .catch(() => { showToast('Error de conexion', 'error'); document.getElementById('btn-confirmar').disabled = false; });
+    .catch(() => { showToast('Sin conexión: la venta NO se guardó. Revisa internet y toca Confirmar de nuevo (no se duplicará).', 'error'); document.getElementById('btn-confirmar').disabled = false; });
 });
 
 // ===== VENTAS =====
@@ -605,22 +606,46 @@ function marcarPagado(ventaId) {
 // ===== PRODUCTOS =====
 function refreshProductos() { fetch(BASE + '/productos/partial').then(r => r.text()).then(h => document.getElementById('productos-container').innerHTML = h); }
 
+function bloquearBoton(form, si) {
+    const b = form.querySelector('button[type="submit"]');
+    if (!b) return;
+    if (si) { b.dataset.t = b.innerHTML; b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando...'; }
+    else { b.disabled = false; if (b.dataset.t) b.innerHTML = b.dataset.t; }
+}
+
 function crearProducto(e) {
-    e.preventDefault(); const fd = new FormData(e.target);
+    e.preventDefault(); const form = e.target;
+    if (form.dataset.enviando === '1') return false;
+    form.dataset.enviando = '1'; bloquearBoton(form, true);
+    const fd = new FormData(form);
     fetch(BASE + '/productos', { method: 'POST', headers: {'X-Requested-With': 'XMLHttpRequest'}, body: fd })
-    .then(r => r.json()).then(data => {
-        if (data.success) { showToast(`"${data.nombre}" creado`); bootstrap.Modal.getInstance(document.getElementById('modal-agregar-prod')).hide(); e.target.reset(); refreshProductos(); }
-        else showToast(data.error || 'Error', 'error');
-    }).catch(() => showToast('Error', 'error')); return false;
+    .then(r => r.json().catch(() => ({success: false, error: 'Respuesta inesperada del servidor. Revisa la lista antes de reintentar.'})))
+    .then(data => {
+        if (data.success) {
+            showToast(`"${data.nombre}" ${data.duplicado ? 'ya estaba guardado' : 'creado'}`);
+            bootstrap.Modal.getInstance(document.getElementById('modal-agregar-prod')).hide();
+            form.reset(); window.VC && VC.renovarToken(form); refreshProductos();
+        } else showToast(data.error || 'No se pudo guardar', 'error');
+    })
+    .catch(() => showToast('Sin conexión: el producto NO se guardó. Toca Agregar de nuevo (no se duplicará).', 'error'))
+    .finally(() => { form.dataset.enviando = ''; bloquearBoton(form, false); });
+    return false;
 }
 
 function editarProducto(e, id) {
-    e.preventDefault(); const fd = new FormData(e.target);
+    e.preventDefault(); const form = e.target;
+    if (form.dataset.enviando === '1') return false;
+    form.dataset.enviando = '1'; bloquearBoton(form, true);
+    const fd = new FormData(form);
     fetch(BASE + '/productos/' + id + '/editar', { method: 'POST', headers: {'X-Requested-With': 'XMLHttpRequest'}, body: fd })
-    .then(r => r.json()).then(data => {
+    .then(r => r.json().catch(() => ({success: false, error: 'Respuesta inesperada del servidor.'})))
+    .then(data => {
         if (data.success) { showToast('Actualizado'); bootstrap.Modal.getInstance(document.getElementById('editar-' + id)).hide(); refreshProductos(); }
-        else showToast(data.error || 'Error', 'error');
-    }).catch(() => showToast('Error', 'error')); return false;
+        else showToast(data.error || 'No se pudo guardar', 'error');
+    })
+    .catch(() => showToast('Sin conexión: el cambio NO se guardó. Intenta de nuevo.', 'error'))
+    .finally(() => { form.dataset.enviando = ''; bloquearBoton(form, false); });
+    return false;
 }
 
 function toggleProducto(id) {
