@@ -19,7 +19,15 @@ migrate = Migrate()
 def create_app():
     app = Flask(__name__)
 
-    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key')
+    # Si SECRET_KEY no existe o viene vacia (pasaba en Render), Flask no puede
+    # guardar sesiones ni mensajes flash y toda accion con aviso daba error 500.
+    # En ese caso se deriva una clave estable y secreta desde DATABASE_URL.
+    secret = (os.environ.get('SECRET_KEY') or '').strip()
+    if not secret:
+        import hashlib
+        base = os.environ.get('DATABASE_URL') or 'ventas-club-local'
+        secret = hashlib.sha256(('ventas-club-session::' + base).encode()).hexdigest()
+    app.config['SECRET_KEY'] = secret
     app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///ventas_club.db')
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max upload
