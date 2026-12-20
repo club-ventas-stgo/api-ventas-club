@@ -1763,7 +1763,7 @@ img {
 /* Pagar */
 .pago-card { padding: 1rem; height: auto; }
 .pago-card:hover { transform: none; }
-.pago-qr { width: min(260px, 70vw); height: auto; background: #fff; border-radius: 14px; padding: 8px; border: 1px solid #e9ecef; }
+.pago-qr { display: block; margin: 0 auto; width: min(260px, 70vw); height: auto; background: #fff; border-radius: 14px; padding: 8px; border: 1px solid #e9ecef; }
 .pago-fila { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.2rem; border-bottom: 1px solid #f3f3f3; }
 .pago-fila:last-child { border-bottom: 0; }
 .pago-fila > div { flex: 1; }

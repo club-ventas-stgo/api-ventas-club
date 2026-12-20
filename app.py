@@ -18,6 +18,8 @@ migrate = Migrate()
 
 def create_app():
     app = Flask(__name__)
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     # Si SECRET_KEY no existe o viene vacia (pasaba en Render), Flask no puede
     # guardar sesiones ni mensajes flash y toda accion con aviso daba error 500.
