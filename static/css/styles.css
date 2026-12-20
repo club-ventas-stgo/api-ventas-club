@@ -1738,3 +1738,34 @@ img {
 @keyframes livePulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
 .btn-compartir { border-radius: 10px; padding-left: 0.55rem; padding-right: 0.55rem; }
+
+/* Orden de juego (mesas) */
+.act-cola { background: #f5f8ff; border-radius: 14px; padding: 0.6rem; }
+.act-cola-title { font-weight: 700; font-size: 0.82rem; margin-bottom: 0.4rem; }
+.act-cola-item {
+    display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.55rem; border-radius: 10px;
+    background: #fff; margin-bottom: 4px; text-decoration: none; color: inherit; border: 1px solid #e9ecef; font-size: 0.82rem;
+}
+.act-cola-item.en-mesa { border-color: #34c759; box-shadow: 0 1px 6px rgba(52,199,89,0.18); }
+.act-cola-mesa {
+    flex-shrink: 0; font-size: 0.66rem; font-weight: 800; text-transform: uppercase; border-radius: 8px; padding: 0.2rem 0.45rem;
+    background: #e9ecef; color: #495057;
+}
+.act-cola-item.en-mesa .act-cola-mesa { background: #34c759; color: #fff; }
+.act-cola-vs { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-cola-meta { flex-shrink: 0; font-size: 0.68rem; color: #8e8e93; }
+.match-wo { margin-top: 0.35rem; }
+.match-wo summary { font-size: 0.7rem; color: #8e8e93; cursor: pointer; text-align: center; list-style: none; }
+.match-wo summary::-webkit-details-marker { display: none; }
+.match-wo summary::before { content: '⚠ '; }
+.match-wo .btn { font-size: 0.72rem; }
+
+/* Pagar */
+.pago-card { padding: 1rem; height: auto; }
+.pago-card:hover { transform: none; }
+.pago-qr { width: min(260px, 70vw); height: auto; background: #fff; border-radius: 14px; padding: 8px; border: 1px solid #e9ecef; }
+.pago-fila { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.2rem; border-bottom: 1px solid #f3f3f3; }
+.pago-fila:last-child { border-bottom: 0; }
+.pago-fila > div { flex: 1; }
+.pago-etiqueta { font-size: 0.68rem; color: #8e8e93; text-transform: uppercase; letter-spacing: 0.03em; }
+.pago-valor { font-weight: 600; font-size: 0.95rem; word-break: break-word; }

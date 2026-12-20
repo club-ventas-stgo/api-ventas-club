@@ -52,6 +52,9 @@
     <button type="button" class="control-tab {{ 'active' if tab == 'rifa' }}" data-tab="rifa">
         <i class="bi bi-ticket-perforated"></i> <span class="tab-label">Rifa</span>
     </button>
+    <button type="button" class="control-tab {{ 'active' if tab == 'pagar' }}" data-tab="pagar">
+        <i class="bi bi-qr-code"></i> <span class="tab-label">Pagar</span>
+    </button>
 </div>
 
 <!-- =========================================================== -->
@@ -131,6 +134,25 @@
             {% set ronda_activa = namespace(n=torneo.rondas[-1].numero) %}
             {% for r in torneo.rondas|reverse %}{% if r.jugados < r.total %}{% set ronda_activa.n = r.numero %}{% endif %}{% endfor %}
 
+            {% if not torneo.campeon %}
+            <div class="act-cola mx-2 mb-2">
+                <div class="act-cola-title"><i class="bi bi-list-ol"></i> Orden de juego</div>
+                {% if torneo.cola %}
+                {% for p in torneo.cola[:6] %}
+                <a href="#partido-{{ p.id }}" class="act-cola-item {{ 'en-mesa' if loop.index <= 2 }}" data-ir-partido="{{ p.id }}">
+                    <span class="act-cola-mesa">{{ 'Mesa ' ~ loop.index if loop.index <= 2 else 'Luego' }}</span>
+                    <span class="act-cola-vs"><strong>{{ p.jugador1.nombre }}</strong> vs <strong>{{ p.jugador2.nombre }}</strong></span>
+                    <span class="act-cola-meta">#{{ p.numero }} · {{ torneo.ronda_nombre.get(p.ronda, '') }}</span>
+                </a>
+                {% endfor %}
+                {% if torneo.cola|length > 6 %}<div class="small text-muted px-1">+ {{ torneo.cola|length - 6 }} partido(s) más por jugar</div>{% endif %}
+                {% else %}
+                <div class="small text-muted px-1">Esperando que terminen los partidos en curso para armar los siguientes.</div>
+                {% endif %}
+                {% if torneo.esperando %}<div class="small text-muted px-1 mt-1"><i class="bi bi-hourglass-split"></i> {{ torneo.esperando }} partido(s) esperan a que se definan sus jugadores.</div>{% endif %}
+            </div>
+            {% endif %}
+
             <div class="act-rondas px-2">
                 {% for r in torneo.rondas %}
                 <button type="button" class="act-ronda-pill {{ 'active' if r.numero == ronda_activa.n }} {{ 'done' if r.jugados == r.total }}" data-ronda="{{ r.numero }}">
@@ -168,6 +190,8 @@
                                         {% if p.ganador_id and p.ganador_id == jug.id %}<i class="bi bi-trophy-fill text-warning"></i>{% endif %}
                                         {{ jug.nombre }}
                                         {% if not jug.pagado %}<span class="badge bg-warning-subtle text-warning-emphasis" title="Pago pendiente">debe</span>{% endif %}
+                                        {% if p.walkover and p.ganador_id and p.ganador_id != jug.id %}<span class="badge bg-danger-subtle text-danger-emphasis">no se presentó</span>{% endif %}
+                                        {% if p.walkover and p.ganador_id == jug.id %}<span class="badge bg-secondary-subtle text-secondary-emphasis">W.O.</span>{% endif %}
                                         {% if jug.descripcion %}<div class="match-desc">{{ jug.descripcion }}</div>{% endif %}
                                     {% else %}
                                         <span class="text-muted fst-italic">Ganador partido #{{ orig[slot - 1] }}</span>
@@ -188,10 +212,19 @@
                                         <button class="btn btn-sm btn-link text-muted p-0"><i class="bi bi-arrow-counterclockwise"></i> Deshacer</button>
                                     </form>
                                 {% elif listo %}
+                                    <div class="w-100">
                                     <form method="POST" action="{{ url_for('actividades.marcar_ganador', codigo=stand.codigo_acceso, partido_id=p.id) }}" class="d-flex gap-1 w-100 match-win-form">
                                         <button name="jugador" value="1" class="btn btn-sm btn-outline-success flex-fill text-truncate" data-nombre="{{ p.jugador1.nombre }}"><i class="bi bi-check2"></i> Gana {{ p.jugador1.nombre.split(' ')[0] }}</button>
                                         <button name="jugador" value="2" class="btn btn-sm btn-outline-success flex-fill text-truncate" data-nombre="{{ p.jugador2.nombre }}"><i class="bi bi-check2"></i> Gana {{ p.jugador2.nombre.split(' ')[0] }}</button>
                                     </form>
+                                    <details class="match-wo">
+                                        <summary>¿Alguien no se presentó o se retira?</summary>
+                                        <form method="POST" action="{{ url_for('actividades.no_se_presento', codigo=stand.codigo_acceso, partido_id=p.id) }}" class="d-flex gap-1 mt-1 match-wo-form">
+                                            <button name="jugador" value="1" class="btn btn-sm btn-outline-danger flex-fill text-truncate" data-ausente="{{ p.jugador1.nombre }}" data-gana="{{ p.jugador2.nombre }}">No vino {{ p.jugador1.nombre.split(' ')[0] }}</button>
+                                            <button name="jugador" value="2" class="btn btn-sm btn-outline-danger flex-fill text-truncate" data-ausente="{{ p.jugador2.nombre }}" data-gana="{{ p.jugador1.nombre }}">No vino {{ p.jugador2.nombre.split(' ')[0] }}</button>
+                                        </form>
+                                    </details>
+                                    </div>
                                 {% else %}
                                     <span class="small text-muted">Se habilita cuando estén ambos jugadores</span>
                                 {% endif %}
@@ -383,6 +416,68 @@
         {% else %}
         <div class="text-center text-muted small py-4">Aún no se realizan sorteos</div>
         {% endif %}
+    </div>
+</div>
+
+<!-- =========================================================== -->
+<!-- PAGAR (QR de transferencia) -->
+<!-- =========================================================== -->
+<div class="tab-panel {{ 'active' if tab == 'pagar' }}" id="panel-pagar">
+    <div class="act-panel-title"><i class="bi bi-qr-code text-primary"></i> Pagar por transferencia</div>
+    {% set datos = config.datos_pago %}
+    {% if datos %}
+    <div class="tile mb-3 pago-card">
+        <div class="text-center">
+            <div class="small text-muted mb-2">Escanea con la cámara del celular para copiar los datos</div>
+            <img src="{{ url_for('actividades.qr_pago', codigo=stand.codigo_acceso, v=version) }}" alt="Código QR con los datos de transferencia" class="pago-qr">
+        </div>
+        <div class="pago-datos mt-3">
+            {% for etiqueta, valor in datos %}
+            <div class="pago-fila">
+                <div class="min-w-0">
+                    <div class="pago-etiqueta">{{ etiqueta }}</div>
+                    <div class="pago-valor">{{ valor }}</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-light pago-copiar" data-copiar="{{ valor }}" aria-label="Copiar {{ etiqueta }}"><i class="bi bi-copy"></i></button>
+            </div>
+            {% endfor %}
+        </div>
+        <button type="button" class="btn btn-primary w-100 fw-semibold mt-3 pago-copiar" data-copiar="{{ config.texto_pago }}">
+            <i class="bi bi-clipboard-check"></i> Copiar todos los datos
+        </button>
+        <div class="small text-muted text-center mt-2">Monto: torneo {{ money(config.cuota_torneo) }} · inflable {{ money(config.cuota_inflable) }} · rifa {{ money(config.cuota_rifa) }} por número</div>
+    </div>
+    {% else %}
+    <div class="tile mb-3 p-3 text-center">
+        <i class="bi bi-qr-code" style="font-size: 2rem;"></i>
+        <p class="fw-semibold mb-1 mt-1">Aún no hay datos de transferencia</p>
+        <p class="small text-muted mb-0">Ingrésalos abajo una sola vez y se genera el código QR.</p>
+    </div>
+    {% endif %}
+
+    <div class="tile mb-3 act-form">
+        <details {{ 'open' if not datos }}>
+            <summary class="act-section-title mb-0" style="cursor:pointer;"><i class="bi bi-pencil"></i> {{ 'Editar' if datos else 'Ingresar' }} datos de transferencia</summary>
+            <form method="POST" action="{{ url_for('actividades.guardar_datos_pago', codigo=stand.codigo_acceso) }}" class="mt-2" autocomplete="off">
+                <div class="row g-2">
+                    <div class="col-12"><label class="form-label small fw-semibold mb-0">Nombre del titular</label>
+                        <input type="text" name="pago_titular" class="form-control" maxlength="120" value="{{ config.pago_titular or '' }}"></div>
+                    <div class="col-6"><label class="form-label small fw-semibold mb-0">RUT</label>
+                        <input type="text" name="pago_rut" class="form-control" maxlength="20" value="{{ config.pago_rut or '' }}" placeholder="12.345.678-9"></div>
+                    <div class="col-6"><label class="form-label small fw-semibold mb-0">Banco</label>
+                        <input type="text" name="pago_banco" class="form-control" maxlength="60" value="{{ config.pago_banco or '' }}"></div>
+                    <div class="col-6"><label class="form-label small fw-semibold mb-0">Tipo de cuenta</label>
+                        <input type="text" name="pago_tipo_cuenta" class="form-control" maxlength="40" value="{{ config.pago_tipo_cuenta or '' }}" list="tipos-cuenta">
+                        <datalist id="tipos-cuenta"><option value="Cuenta Corriente"><option value="Cuenta Vista"><option value="Cuenta RUT"><option value="Cuenta de Ahorro"></datalist></div>
+                    <div class="col-6"><label class="form-label small fw-semibold mb-0">N° de cuenta</label>
+                        <input type="text" name="pago_numero" class="form-control" maxlength="40" value="{{ config.pago_numero or '' }}" inputmode="numeric"></div>
+                    <div class="col-12"><label class="form-label small fw-semibold mb-0">Correo</label>
+                        <input type="email" name="pago_email" class="form-control" maxlength="120" value="{{ config.pago_email or '' }}"></div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100 mt-3 fw-semibold"><i class="bi bi-check-lg"></i> Guardar y generar QR</button>
+                <div class="form-text">Se guardan solo en la base de datos de la app (no en GitHub). Cualquiera con el código del stand puede verlos.</div>
+            </form>
+        </details>
     </div>
 </div>
 
@@ -802,6 +897,36 @@
             requestAnimationFrame(() => window.scrollTo(0, g.y || 0));
         }
     } catch (e) {}
+
+
+    // ---------- Pagar: copiar datos ----------
+    document.querySelectorAll('.pago-copiar').forEach(b => b.addEventListener('click', async () => {
+        const texto = b.dataset.copiar;
+        const original = b.innerHTML;
+        try { await navigator.clipboard.writeText(texto); }
+        catch (e) {
+            const ta = document.createElement('textarea'); ta.value = texto; ta.style.position = 'fixed'; ta.style.opacity = '0';
+            document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+        }
+        b.innerHTML = '<i class="bi bi-check2"></i>' + (b.classList.contains('w-100') ? ' ¡Copiado!' : '');
+        setTimeout(() => { b.innerHTML = original; }, 1500);
+    }));
+
+    // ---------- Torneo: confirmar W.O. y abrir partido desde la cola ----------
+    document.querySelectorAll('.match-wo-form').forEach(f => f.addEventListener('submit', ev => {
+        const b = ev.submitter;
+        if (b && !confirm(`¿Confirmas que ${b.dataset.ausente} no se presentó o se retira?\n${b.dataset.gana} pasa a la siguiente ronda.`)) ev.preventDefault();
+    }));
+    document.querySelectorAll('[data-ir-partido]').forEach(a => a.addEventListener('click', ev => {
+        ev.preventDefault();
+        const card = document.getElementById('partido-' + a.dataset.irPartido);
+        const panel = card && card.closest('.act-ronda-panel');
+        if (!panel) return;
+        document.querySelectorAll('.act-ronda-panel').forEach(x => x.classList.toggle('active', x === panel));
+        document.querySelectorAll('.act-ronda-pill').forEach(x => x.classList.toggle('active', x.dataset.ronda === panel.dataset.ronda));
+        card.scrollIntoView({block: 'center', behavior: 'smooth'});
+        card.classList.remove('act-flash'); void card.offsetWidth; card.classList.add('act-flash');
+    }));
 
     // ---------- Total dinamico en formularios ----------
     document.querySelectorAll('.act-registro-form').forEach(form => {
