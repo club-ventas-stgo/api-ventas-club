@@ -28,6 +28,7 @@ actividades_bp = Blueprint('actividades', __name__, url_prefix='/s')
 
 CHILE_TZ = ZoneInfo('America/Santiago')
 TIPOS = ('torneo', 'inflable', 'rifa')
+TABS = TIPOS + ('pagar',)
 METODOS = ('efectivo', 'transferencia')
 _rng = secrets.SystemRandom()
 
@@ -234,6 +235,12 @@ def _datos_torneo(stand, participantes):
             b = por_clave.get((p.ronda - 1, p.posicion * 2 + 1))
             origen[p.id] = (a.numero if a else None, b.numero if b else None)
 
+    # Proximos partidos jugables en orden (ronda, numero): los 2 primeros van a las mesas
+    cola = [p for p in partidos if not p.es_bye and p.estado == 'pendiente' and p.jugador1_id and p.jugador2_id]
+    cola.sort(key=lambda p: (p.ronda, p.numero))
+    esperando = [p for p in partidos if not p.es_bye and p.estado == 'pendiente' and not (p.jugador1_id and p.jugador2_id)]
+    ronda_nombre = {r['numero']: r['nombre'] for r in rondas}
+
     final = rondas[-1]['partidos'][0] if rondas else None
     campeon = final.ganador if final and final.estado == 'finalizado' else None
 
@@ -290,6 +297,9 @@ def _datos_torneo(stand, participantes):
         'en_llave': en_llave,
         'fuera_llave': [r for r in participantes if partidos and r.id not in en_llave],
         'tamano': (len(rondas[0]['partidos']) * 2) if rondas else 0,
+        'cola': cola,
+        'esperando': len(esperando),
+        'ronda_nombre': ronda_nombre,
     }
 
 
@@ -303,7 +313,7 @@ def index(codigo):
     config = get_config(stand)
     asegurar_premios(stand)
     tab = request.args.get('tab', 'torneo')
-    if tab not in TIPOS:
+    if tab not in TABS:
         tab = 'torneo'
 
     registros = ActividadRegistro.query.filter_by(stand_id=stand.id).order_by(
@@ -334,6 +344,48 @@ def estado(codigo):
     stand = get_stand_or_404(codigo)
     resp = jsonify({'version': version_actual(stand.id)})
     resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@actividades_bp.route('/<codigo>/actividades/pago-datos', methods=['POST'])
+def guardar_datos_pago(codigo):
+    stand = get_stand_or_404(codigo)
+    config = get_config(stand)
+    campos = {'pago_titular': 120, 'pago_rut': 20, 'pago_banco': 60, 'pago_tipo_cuenta': 40,
+              'pago_numero': 40, 'pago_email': 120}
+    for campo, largo in campos.items():
+        if campo in request.form:
+            valor = ' '.join((request.form.get(campo) or '').split())[:largo]
+            setattr(config, campo, valor or None)
+    try:
+        bump(stand.id)
+        db.session.commit()
+        flash('Datos de transferencia guardados. Ya se pueden escanear con el QR.', 'success')
+    except Exception:
+        db.session.rollback()
+        logging.exception('Error guardando datos de pago')
+        flash('No se pudieron guardar los datos. Intenta de nuevo.', 'danger')
+    return _volver(codigo, 'pagar')
+
+
+@actividades_bp.route('/<codigo>/actividades/pago-qr.svg')
+def qr_pago(codigo):
+    import qrcode
+    import qrcode.image.svg
+    from flask import make_response
+    stand = get_stand_or_404(codigo)
+    config = get_config(stand)
+    if not config.datos_pago:
+        abort(404)
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=2,
+                       image_factory=qrcode.image.svg.SvgPathFillImage)
+    qr.add_data(config.texto_pago)
+    qr.make(fit=True)
+    buf = io.BytesIO()
+    qr.make_image().save(buf)
+    resp = make_response(buf.getvalue())
+    resp.headers['Content-Type'] = 'image/svg+xml'
+    resp.headers['Cache-Control'] = 'no-cache'
     return resp
 
 
@@ -585,26 +637,21 @@ def fijar_marcador(codigo, partido_id):
     return _volver(codigo, 'torneo', f'partido-{p.id}')
 
 
-@actividades_bp.route('/<codigo>/actividades/torneo/partido/<int:partido_id>/ganador', methods=['POST'])
-def marcar_ganador(codigo, partido_id):
-    stand = get_stand_or_404(codigo)
-    p = _get_partido(stand, partido_id)
-    jugador = request.form.get('jugador')
+def _finalizar_partido(codigo, stand, p, ganador_slot, walkover=False):
+    """Marca el ganador (slot '1' o '2') y lo pasa a la siguiente ronda.
+    Solo si el partido sigue pendiente: si otro celular ya lo marco, no se pisa."""
     if p.es_bye or not p.jugador1_id or not p.jugador2_id:
         flash('El partido aún no tiene ambos jugadores.', 'warning')
         return _volver(codigo, 'torneo', f'partido-{p.id}')
-    if p.estado == 'finalizado':
-        flash('Ese partido ya tiene ganador.', 'warning')
-        return _volver(codigo, 'torneo', f'partido-{p.id}')
-    if jugador not in ('1', '2'):
+    if ganador_slot not in ('1', '2'):
         abort(400)
-    ganador_id = p.jugador1_id if jugador == '1' else p.jugador2_id
+    ganador_id = p.jugador1_id if ganador_slot == '1' else p.jugador2_id
     try:
-        # Solo si sigue pendiente: si otro celular ya lo marco, no se pisa
         res = db.session.execute(
             update(TorneoPartido)
             .where(TorneoPartido.id == p.id, TorneoPartido.estado == 'pendiente')
-            .values(ganador_id=ganador_id, estado='finalizado', finalizado_at=datetime.now(timezone.utc))
+            .values(ganador_id=ganador_id, estado='finalizado', walkover=walkover,
+                    finalizado_at=datetime.now(timezone.utc))
         )
         if res.rowcount == 0:
             db.session.rollback()
@@ -618,16 +665,37 @@ def marcar_ganador(codigo, partido_id):
                 sig.jugador2_id = ganador_id
         bump(stand.id)
         db.session.commit()
-        ganador = p.jugador1 if jugador == '1' else p.jugador2
+        ganador = p.jugador1 if ganador_slot == '1' else p.jugador2
+        perdedor = p.jugador2 if ganador_slot == '1' else p.jugador1
         if sig is None:
             flash(f'🏆 ¡{ganador.nombre} gana el torneo!', 'success')
+        elif walkover:
+            flash(f'{perdedor.nombre} no se presentó: {ganador.nombre} avanza al partido #{sig.numero} (W.O.).', 'success')
         else:
             flash(f'{ganador.nombre} gana el partido #{p.numero} y avanza al #{sig.numero}.', 'success')
     except Exception:
         db.session.rollback()
         logging.exception('Error marcando ganador')
-        flash('No se pudo registrar el ganador. Revisa tu conexión e intenta de nuevo.', 'danger')
+        flash('No se pudo registrar el resultado. Revisa tu conexión e intenta de nuevo.', 'danger')
     return _volver(codigo, 'torneo', f'partido-{p.id}')
+
+
+@actividades_bp.route('/<codigo>/actividades/torneo/partido/<int:partido_id>/ganador', methods=['POST'])
+def marcar_ganador(codigo, partido_id):
+    stand = get_stand_or_404(codigo)
+    p = _get_partido(stand, partido_id)
+    return _finalizar_partido(codigo, stand, p, request.form.get('jugador'))
+
+
+@actividades_bp.route('/<codigo>/actividades/torneo/partido/<int:partido_id>/wo', methods=['POST'])
+def no_se_presento(codigo, partido_id):
+    """'jugador' = el que NO se presento; gana el otro por W.O."""
+    stand = get_stand_or_404(codigo)
+    p = _get_partido(stand, partido_id)
+    ausente = request.form.get('jugador')
+    if ausente not in ('1', '2'):
+        abort(400)
+    return _finalizar_partido(codigo, stand, p, '2' if ausente == '1' else '1', walkover=True)
 
 
 @actividades_bp.route('/<codigo>/actividades/torneo/partido/<int:partido_id>/deshacer', methods=['POST'])
@@ -652,6 +720,7 @@ def deshacer_ganador(codigo, partido_id):
         p.ganador_id = None
         p.estado = 'pendiente'
         p.finalizado_at = None
+        p.walkover = False
         bump(stand.id)
         db.session.commit()
         flash(f'Resultado del partido #{p.numero} deshecho.', 'success')
@@ -842,9 +911,10 @@ def exportar_excel(codigo):
                           '' if p.es_bye else (p.puntos1 or 0),
                           '' if p.es_bye else (p.puntos2 or 0),
                           'Pasa directo' if p.es_bye else (p.jugador2.nombre if p.jugador2 else ''),
-                          p.ganador.nombre if p.ganador else ''])
-    hoja('Llaves', ['Ronda', 'Partido', 'Jugador 1', 'Pts 1', 'Pts 2', 'Jugador 2', 'Ganador'],
-         filas, [20, 9, 24, 7, 7, 24, 24])
+                          p.ganador.nombre if p.ganador else '',
+                          'W.O. (no se presentó)' if p.walkover else ''])
+    hoja('Llaves', ['Ronda', 'Partido', 'Jugador 1', 'Pts 1', 'Pts 2', 'Jugador 2', 'Ganador', 'Nota'],
+         filas, [20, 9, 24, 7, 7, 24, 24, 22])
 
     filas = [[i, s['reg'].nombre, s['estado'], s['pj'], s['pg'], s['pp'], s['pf'], s['pc'], s['pf'] - s['pc']]
              for i, s in enumerate(torneo['ranking'], 1)]

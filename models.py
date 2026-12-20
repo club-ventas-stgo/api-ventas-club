@@ -155,6 +155,24 @@ class ActividadConfig(db.Model):
     cuota_rifa = db.Column(db.Integer, default=1000)
     torneo_nombre = db.Column(db.String(100), default='Torneo de Ping Pong')
     version = db.Column(db.Integer, default=0)  # sube con cada cambio: los celulares se actualizan solos
+    # Datos de transferencia (los ingresa el usuario en la app; no van en el codigo)
+    pago_titular = db.Column(db.String(120))
+    pago_rut = db.Column(db.String(20))
+    pago_banco = db.Column(db.String(60))
+    pago_tipo_cuenta = db.Column(db.String(40))
+    pago_numero = db.Column(db.String(40))
+    pago_email = db.Column(db.String(120))
+
+    @property
+    def datos_pago(self):
+        campos = [('Nombre', self.pago_titular), ('RUT', self.pago_rut), ('Banco', self.pago_banco),
+                  ('Tipo de cuenta', self.pago_tipo_cuenta), ('N° de cuenta', self.pago_numero),
+                  ('Correo', self.pago_email)]
+        return [(k, v) for k, v in campos if v]
+
+    @property
+    def texto_pago(self):
+        return 'Datos de transferencia\n' + '\n'.join(f'{k}: {v}' for k, v in self.datos_pago)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     def cuota(self, tipo):
@@ -202,6 +220,7 @@ class TorneoPartido(db.Model):
     puntos2 = db.Column(db.Integer, default=0)
     ganador_id = db.Column(db.Integer, db.ForeignKey('actividad_registros.id', ondelete='SET NULL'), nullable=True)
     es_bye = db.Column(db.Boolean, default=False)  # pasa directo (sin rival)
+    walkover = db.Column(db.Boolean, default=False)  # el perdedor no se presento (W.O.)
     estado = db.Column(db.String(20), default='pendiente')  # pendiente | finalizado
     finalizado_at = db.Column(db.DateTime, nullable=True)
 
