@@ -94,7 +94,8 @@ ${{ '{:,}'.format(x or 0).replace(',', '.') }}
         <div class="act-row {{ 'is-pagado' if r.pagado else 'is-pendiente' }}" id="reg-{{ r.id }}"
              data-id="{{ r.id }}" data-estado="{{ r.estado_pago }}" data-metodo="{{ r.metodo_pago or '' }}"
              data-monto="{{ r.monto or 0 }}" data-cantidad="{{ r.cantidad or 1 }}"
-             data-buscar="{{ (r.nombre ~ ' ' ~ (r.descripcion or ''))|lower }}">
+             data-buscar="{{ (r.nombre ~ ' ' ~ (r.descripcion or ''))|lower }}"
+             data-nombre="{{ r.nombre }}" data-desc="{{ r.descripcion or '' }}">
             <div class="act-row-num">{{ loop.index }}</div>
             <div class="act-row-main">
                 <div class="act-row-name">
@@ -132,5 +133,17 @@ ${{ '{:,}'.format(x or 0).replace(',', '.') }}
     {% else %}
     <div class="text-center text-muted small py-4"><i class="bi bi-inbox" style="font-size:1.5rem;"></i><br>Aún no hay registros</div>
     {% endif %}
+</div>
+{% endmacro %}
+
+{% macro buscador(tipo, placeholder) %}
+<div class="act-search mb-3" data-tipo="{{ tipo }}">
+    <div class="act-search-box">
+        <i class="bi bi-search"></i>
+        <input type="search" class="act-search-input" placeholder="{{ placeholder }}" autocomplete="off" autocapitalize="words" spellcheck="false"
+               role="combobox" aria-autocomplete="list" aria-expanded="false">
+        <button type="button" class="act-search-clear" aria-label="Borrar" hidden><i class="bi bi-x-circle-fill"></i></button>
+    </div>
+    <div class="act-search-results" role="listbox" hidden></div>
 </div>
 {% endmacro %}

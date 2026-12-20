@@ -1660,3 +1660,32 @@ img {
     body { overscroll-behavior-y: none; }
     main { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)) !important; }
 }
+
+/* Buscador con autocompletado (actividades) */
+.act-search { position: relative; z-index: 90; }
+.act-search-box {
+    display: flex; align-items: center; gap: 0.5rem; background: #fff; border-radius: 14px;
+    box-shadow: var(--tile-shadow); padding: 0 0.85rem; border: 2px solid transparent; transition: border-color 0.15s;
+}
+.act-search-box:focus-within { border-color: #007aff; }
+.act-search-box > .bi-search { color: #8e8e93; }
+.act-search-input { flex: 1; border: 0; outline: 0; padding: 0.7rem 0; font-size: 16px; background: transparent; min-width: 0; }
+.act-search-input::-webkit-search-cancel-button { display: none; }
+.act-search-clear { border: 0; background: none; color: #adb5bd; padding: 0; font-size: 1.05rem; }
+.act-search-results {
+    position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: #fff; border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.18); max-height: 60vh; overflow-y: auto;
+}
+.act-sug { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0.85rem; border-bottom: 1px solid #f3f3f3; cursor: pointer; }
+.act-sug:last-child { border-bottom: 0; }
+.act-sug.active, .act-sug:hover { background: #f0f6ff; }
+.act-sug-main { flex: 1; min-width: 0; }
+.act-sug-name { font-weight: 600; font-size: 0.92rem; }
+.act-sug-desc { font-size: 0.75rem; color: #6c757d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-sug-meta { font-size: 0.7rem; color: #8e8e93; }
+.act-sug mark { background: #fff1a8; padding: 0; border-radius: 3px; }
+.act-sug-badge { flex-shrink: 0; font-size: 0.72rem; font-weight: 700; padding: 0.3rem 0.55rem; border-radius: 10px; white-space: nowrap; }
+.act-sug-badge.ok { background: #e3f8e9; color: #1e7b36; }
+.act-sug-badge.pend { background: #fff0db; color: #b35c00; }
+.act-sug-empty, .act-sug-more { padding: 0.75rem 0.85rem; font-size: 0.82rem; color: #6c757d; }
+.act-sug-more { font-size: 0.72rem; text-align: center; background: #fafafa; }

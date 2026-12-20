@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "actividades/_macros.html" import money, stats, form_registro, lista_registros %}
+{% from "actividades/_macros.html" import money, stats, form_registro, lista_registros, buscador %}
 {% block title %}Actividades - {{ stand.nombre }}{% endblock %}
 
 {% block nav_items %}
@@ -45,6 +45,7 @@
 <div class="tab-panel {{ 'active' if tab == 'torneo' }}" id="panel-torneo">
     <div class="act-panel-title"><i class="bi bi-trophy-fill text-warning"></i> {{ config.torneo_nombre }} <span class="text-muted small fw-normal">· cuota {{ money(config.cuota_torneo) }}</span></div>
 
+    {{ buscador('torneo', 'Buscar jugador... ¿pagó?') }}
     {{ stats(resumen.torneo, 'torneo') }}
 
     {% if torneo.campeon %}
@@ -240,6 +241,7 @@
 <!-- =========================================================== -->
 <div class="tab-panel {{ 'active' if tab == 'inflable' }}" id="panel-inflable">
     <div class="act-panel-title"><i class="bi bi-balloon-fill text-danger"></i> Juego Inflable <span class="text-muted small fw-normal">· cuota {{ money(config.cuota_inflable) }}</span></div>
+    {{ buscador('inflable', 'Buscar persona... ¿pagó su entrada?') }}
     {{ stats(resumen.inflable, 'inflable', 'entradas') }}
     {{ form_registro(stand, 'inflable', config.cuota_inflable, 'Registrar ingreso', 'Descripción (ej: hijo de ...)', True, 'Entradas') }}
     {{ lista_registros(stand, por_tipo.inflable, 'inflable', 'Ingresos registrados', 'entrada(s)') }}
@@ -250,6 +252,7 @@
 <!-- =========================================================== -->
 <div class="tab-panel {{ 'active' if tab == 'rifa' }}" id="panel-rifa">
     <div class="act-panel-title"><i class="bi bi-ticket-perforated-fill text-primary"></i> Rifa <span class="text-muted small fw-normal">· {{ money(config.cuota_rifa) }} por número</span></div>
+    {{ buscador('rifa', 'Buscar participante... ¿pagó sus números?') }}
     {{ stats(resumen.rifa, 'rifa', 'números') }}
 
     <!-- Sorteo -->
@@ -571,6 +574,109 @@
         }
     }
 
+
+    // ---------- Buscador con autocompletado ----------
+    const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const esc = t => (t || '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    function resaltar(texto, tokens) {
+        // marca las coincidencias ignorando tildes
+        const n = norm(texto);
+        const marcas = new Array(texto.length).fill(false);
+        tokens.forEach(tk => { let i = n.indexOf(tk); while (tk && i !== -1) { for (let k = i; k < i + tk.length; k++) marcas[k] = true; i = n.indexOf(tk, i + 1); } });
+        let out = '', abierto = false;
+        for (let i = 0; i < texto.length; i++) {
+            if (marcas[i] && !abierto) { out += '<mark>'; abierto = true; }
+            if (!marcas[i] && abierto) { out += '</mark>'; abierto = false; }
+            out += esc(texto[i]);
+        }
+        return out + (abierto ? '</mark>' : '');
+    }
+    const unidad = {inflable: 'entrada(s)', rifa: 'número(s)'};
+    function irARegistro(row, tipo) {
+        if (tipo === 'torneo' && typeof abrirSub === 'function') abrirSub('inscritos');
+        const list = row.closest('.act-list');
+        const filtroTodos = list.querySelector('[data-filtro="todos"]');
+        if (filtroTodos) filtroTodos.click();
+        const lb = list.querySelector('.act-buscar');
+        if (lb && lb.value) { lb.value = ''; lb.dispatchEvent(new Event('input')); }
+        row.scrollIntoView({block: 'center', behavior: 'smooth'});
+        row.classList.remove('act-flash'); void row.offsetWidth; row.classList.add('act-flash');
+        setTimeout(() => row.classList.remove('act-flash'), 1700);
+    }
+    document.querySelectorAll('.act-search').forEach(box => {
+        const tipo = box.dataset.tipo;
+        const input = box.querySelector('.act-search-input');
+        const res = box.querySelector('.act-search-results');
+        const clear = box.querySelector('.act-search-clear');
+        let items = [], activo = -1;
+        function cerrar() { res.hidden = true; input.setAttribute('aria-expanded', 'false'); activo = -1; }
+        function pintarActivo() {
+            res.querySelectorAll('.act-sug').forEach((el, i) => el.classList.toggle('active', i === activo));
+            const el = res.querySelectorAll('.act-sug')[activo]; if (el) el.scrollIntoView({block: 'nearest'});
+        }
+        function buscar() {
+            const q = norm(input.value);
+            clear.hidden = !input.value;
+            if (!q) { cerrar(); return; }
+            const tokens = q.split(/\s+/).filter(Boolean);
+            const rows = [...document.querySelectorAll(`.act-list[data-tipo="${tipo}"] .act-row`)];
+            const palabras = t => t.split(/[\s,.()\-]+/).filter(Boolean);
+            const coincide = (todo, modo) => modo === 'prefijo'
+                ? tokens.every(t => palabras(todo).some(w => w.startsWith(t)))
+                : tokens.every(t => todo.includes(t));
+            const conModo = modo => rows.map(row => {
+                const nom = norm(row.dataset.nombre), desc = norm(row.dataset.desc);
+                const todo = nom + ' ' + desc;
+                if (!coincide(todo, modo)) return null;
+                let score = 0;
+                if (nom.startsWith(q)) score += 100;
+                if (nom.split(/\s+/).some(w => w.startsWith(tokens[0]))) score += 50;
+                if (tokens.every(t => nom.includes(t))) score += 20;
+                return {row, score};
+            }).filter(Boolean);
+            items = conModo('prefijo');
+            if (!items.length) items = conModo('contiene');
+            items = items.sort((a, b) => b.score - a.score || a.row.dataset.nombre.localeCompare(b.row.dataset.nombre)).slice(0, 8);
+            if (!items.length) {
+                res.innerHTML = `<div class="act-sug-empty"><i class="bi bi-person-x"></i> No hay nadie registrado como "<strong>${esc(input.value)}</strong>"</div>`;
+            } else {
+                res.innerHTML = items.map(({row}, i) => {
+                    const pagado = row.dataset.estado === 'pagado';
+                    const metodo = row.dataset.metodo === 'efectivo' ? 'Efectivo' : 'Transferencia';
+                    const badge = pagado
+                        ? `<span class="act-sug-badge ok"><i class="bi bi-check-circle-fill"></i> Pagó · ${metodo}</span>`
+                        : `<span class="act-sug-badge pend"><i class="bi bi-exclamation-circle-fill"></i> No ha pagado</span>`;
+                    const cant = unidad[tipo] ? ` · ${row.dataset.cantidad} ${unidad[tipo]}` : '';
+                    const monto = '$' + (parseInt(row.dataset.monto) || 0).toLocaleString('es-CL');
+                    const desc = row.dataset.desc ? `<div class="act-sug-desc">${resaltar(row.dataset.desc, tokens)}</div>` : '';
+                    return `<div class="act-sug" role="option" data-i="${i}">
+                        <div class="act-sug-main"><div class="act-sug-name">${resaltar(row.dataset.nombre, tokens)}</div>${desc}
+                        <div class="act-sug-meta">${monto}${cant}</div></div>${badge}</div>`;
+                }).join('') + (items.length === 8 ? '<div class="act-sug-more">Sigue escribiendo para afinar la búsqueda</div>' : '');
+            }
+            res.hidden = false; input.setAttribute('aria-expanded', 'true');
+            activo = items.length ? 0 : -1; pintarActivo();
+        }
+        function elegir(i) {
+            const it = items[i]; if (!it) return;
+            input.value = it.row.dataset.nombre; clear.hidden = false; cerrar(); input.blur();
+            irARegistro(it.row, tipo);
+        }
+        input.addEventListener('input', buscar);
+        input.addEventListener('focus', () => { if (input.value) buscar(); });
+        input.addEventListener('keydown', e => {
+            if (res.hidden) return;
+            if (e.key === 'ArrowDown') { e.preventDefault(); activo = Math.min(activo + 1, items.length - 1); pintarActivo(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); activo = Math.max(activo - 1, 0); pintarActivo(); }
+            else if (e.key === 'Enter') { e.preventDefault(); elegir(activo); }
+            else if (e.key === 'Escape') cerrar();
+        });
+        res.addEventListener('mousedown', e => e.preventDefault());
+        res.addEventListener('click', e => { const el = e.target.closest('.act-sug'); if (el) elegir(parseInt(el.dataset.i)); });
+        clear.addEventListener('click', () => { input.value = ''; clear.hidden = true; cerrar(); input.focus(); });
+        document.addEventListener('click', e => { if (!box.contains(e.target)) cerrar(); });
+    });
+
     // ---------- Total dinamico en formularios ----------
     document.querySelectorAll('.act-registro-form').forEach(form => {
         const cuota = parseInt(form.dataset.cuota) || 0;
@@ -585,10 +691,10 @@
         const input = list.querySelector('.act-buscar');
         const empty = list.querySelector('.act-empty-filter');
         function aplicar() {
-            const q = (input.value || '').toLowerCase().trim();
+            const q = norm(input.value);
             let visibles = 0;
             list.querySelectorAll('.act-row').forEach(row => {
-                const ok = (filtro === 'todos' || row.dataset.estado === filtro) && (!q || row.dataset.buscar.includes(q));
+                const ok = (filtro === 'todos' || row.dataset.estado === filtro) && (!q || norm(row.dataset.buscar).includes(q));
                 row.style.display = ok ? '' : 'none';
                 if (ok) visibles++;
             });
