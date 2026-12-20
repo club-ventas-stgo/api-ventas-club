@@ -317,11 +317,11 @@ def guardar_config(codigo):
         if nombre:
             config.torneo_nombre = nombre[:100]
         db.session.commit()
-        flash('Configuracion guardada. Las nuevas cuotas aplican a los proximos registros.', 'success')
+        flash('Configuración guardada. Las nuevas cuotas aplican a los próximos registros.', 'success')
     except Exception:
         db.session.rollback()
         logging.exception('Error guardando config de actividades')
-        flash('No se pudo guardar la configuracion.', 'danger')
+        flash('No se pudo guardar la configuración.', 'danger')
     return _volver(codigo, tab)
 
 
@@ -350,9 +350,9 @@ def registrar(codigo, tipo):
     try:
         db.session.add(reg)
         db.session.commit()
-        msg = f'{reg.nombre} registrado'
+        msg = f'Registro guardado: {reg.nombre}'
         if tipo == 'torneo' and TorneoPartido.query.filter_by(stand_id=stand.id).count():
-            msg += ' (ojo: las llaves ya estan hechas; queda fuera hasta que las vuelvas a generar)'
+            msg += ' (ojo: las llaves ya están hechas; queda fuera hasta que las vuelvas a sortear)'
             flash(msg + '.', 'warning')
         else:
             flash(msg + '.', 'success')
@@ -419,18 +419,18 @@ def eliminar_registro(codigo, reg_id):
             (TorneoPartido.jugador1_id == reg.id) | (TorneoPartido.jugador2_id == reg.id)
         ).count()
         if en_llave:
-            flash(f'{reg.nombre} ya esta en las llaves. Reinicia las llaves antes de eliminarlo.', 'warning')
+            flash(f'{reg.nombre} ya está en las llaves. Reinicia las llaves antes de eliminar.', 'warning')
             return _volver(codigo, tipo, f'reg-{reg.id}')
     if tipo == 'rifa':
         gano = RifaSorteo.query.filter_by(stand_id=stand.id, registro_id=reg.id, anulado=False).count()
         if gano:
-            flash(f'{reg.nombre} gano un sorteo. Anula ese sorteo antes de eliminarlo.', 'warning')
+            flash(f'{reg.nombre} ganó un sorteo. Anula ese sorteo antes de eliminar.', 'warning')
             return _volver(codigo, tipo, f'reg-{reg.id}')
     try:
         nombre = reg.nombre
         db.session.delete(reg)
         db.session.commit()
-        flash(f'{nombre} eliminado.', 'success')
+        flash(f'Registro eliminado: {nombre}.', 'success')
     except Exception:
         db.session.rollback()
         logging.exception('Error eliminando registro')
@@ -493,9 +493,9 @@ def sumar_punto(codigo, partido_id):
     stand = get_stand_or_404(codigo)
     p = _get_partido(stand, partido_id)
     if p.es_bye or not p.jugador1_id or not p.jugador2_id:
-        return jsonify({'success': False, 'error': 'El partido aun no tiene ambos jugadores.'}), 400
+        return jsonify({'success': False, 'error': 'El partido aún no tiene ambos jugadores.'}), 400
     if p.estado == 'finalizado':
-        return jsonify({'success': False, 'error': 'El partido ya termino. Deshaz el resultado para editar.'}), 400
+        return jsonify({'success': False, 'error': 'El partido ya terminó. Deshaz el resultado para editar.'}), 400
     jugador = request.form.get('jugador')
     delta = 1 if request.form.get('delta', '1') != '-1' else -1
     if jugador == '1':
@@ -503,7 +503,7 @@ def sumar_punto(codigo, partido_id):
     elif jugador == '2':
         p.puntos2 = max(0, (p.puntos2 or 0) + delta)
     else:
-        return jsonify({'success': False, 'error': 'Jugador invalido.'}), 400
+        return jsonify({'success': False, 'error': 'Jugador inválido.'}), 400
     db.session.commit()
     return jsonify({'success': True, 'puntos1': p.puntos1, 'puntos2': p.puntos2})
 
@@ -527,7 +527,7 @@ def marcar_ganador(codigo, partido_id):
     p = _get_partido(stand, partido_id)
     jugador = request.form.get('jugador')
     if p.es_bye or not p.jugador1_id or not p.jugador2_id:
-        flash('El partido aun no tiene ambos jugadores.', 'warning')
+        flash('El partido aún no tiene ambos jugadores.', 'warning')
         return _volver(codigo, 'torneo', f'partido-{p.id}')
     if p.estado == 'finalizado':
         flash('Ese partido ya tiene ganador.', 'warning')
@@ -548,7 +548,7 @@ def marcar_ganador(codigo, partido_id):
         db.session.commit()
         ganador = p.jugador1 if jugador == '1' else p.jugador2
         if sig is None:
-            flash(f'¡{ganador.nombre} es el campeon del torneo!', 'success')
+            flash(f'🏆 ¡{ganador.nombre} gana el torneo!', 'success')
         else:
             flash(f'{ganador.nombre} gana el partido #{p.numero} y avanza al #{sig.numero}.', 'success')
     except Exception:
@@ -567,7 +567,7 @@ def deshacer_ganador(codigo, partido_id):
         return _volver(codigo, 'torneo', f'partido-{p.id}')
     sig = _siguiente_partido(p)
     if sig and sig.estado == 'finalizado':
-        flash(f'Primero deshaz el partido #{sig.numero}, que ya se jugo.', 'warning')
+        flash(f'Primero deshaz el partido #{sig.numero}, que ya se jugó.', 'warning')
         return _volver(codigo, 'torneo', f'partido-{p.id}')
     try:
         if sig:

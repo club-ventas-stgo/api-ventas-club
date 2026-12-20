@@ -1523,8 +1523,8 @@ img {
 }
 .act-row.is-pagado { border-left-color: #34c759; }
 .act-row.is-pendiente { border-left-color: #ff9500; background: #fffaf2; }
-.act-row.is-anulado { opacity: 0.55; text-decoration: line-through; }
-.act-row.is-anulado .act-row-meta { text-decoration: none; }
+.act-row.is-anulado { opacity: 0.6; }
+.act-row.is-anulado .act-row-name { text-decoration: line-through; }
 .act-row-num { width: 22px; text-align: center; font-size: 0.72rem; color: #8e8e93; flex-shrink: 0; }
 .act-row-main { flex: 1; min-width: 0; }
 .act-row-name { font-weight: 600; font-size: 0.88rem; }
@@ -1689,3 +1689,37 @@ img {
 .act-sug-badge.pend { background: #fff0db; color: #b35c00; }
 .act-sug-empty, .act-sug-more { padding: 0.75rem 0.85rem; font-size: 0.82rem; color: #6c757d; }
 .act-sug-more { font-size: 0.72rem; text-align: center; background: #fafafa; }
+
+/* Avisos flotantes (actividades) */
+.act-toasts {
+    position: fixed; left: 50%; transform: translateX(-50%); z-index: 1080;
+    top: calc(var(--nav-height) + var(--safe-top) + 8px);
+    width: min(520px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+}
+.act-toast {
+    pointer-events: auto; display: flex; align-items: flex-start; gap: 0.55rem;
+    padding: 0.7rem 0.8rem; border-radius: 14px; font-size: 0.88rem; font-weight: 500;
+    background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.18); border-left: 5px solid #8e8e93;
+    animation: toastIn 0.25s ease;
+}
+.act-toast.hide { opacity: 0; transform: translateY(-8px); transition: all 0.3s ease; }
+.act-toast > i { font-size: 1.1rem; line-height: 1.2; }
+.act-toast span { flex: 1; }
+.act-toast-success { border-left-color: #34c759; } .act-toast-success > i { color: #34c759; }
+.act-toast-warning { border-left-color: #ff9500; background: #fffaf0; } .act-toast-warning > i { color: #ff9500; }
+.act-toast-danger { border-left-color: #ff3b30; background: #fff5f5; } .act-toast-danger > i { color: #ff3b30; }
+.act-toast-close { border: 0; background: none; font-size: 1.3rem; line-height: 1; color: #8e8e93; padding: 0 0.1rem; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+
+/* Stepper de cantidad */
+.act-stepper {
+    display: flex; align-items: stretch; border: 1px solid #dee2e6; border-radius: 0.375rem; overflow: hidden; background: #fff; height: 38px;
+}
+.act-stepper input {
+    flex: 1; min-width: 0; border: 0; text-align: center; font-weight: 700; font-size: 16px; outline: none;
+    -moz-appearance: textfield;
+}
+.act-stepper input::-webkit-outer-spin-button, .act-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.act-step { width: 34px; border: 0; background: #f1f3f5; font-size: 1.15rem; font-weight: 700; color: #1a1a2e; }
+.act-step:active { background: #dee2e6; }
+.act-stepper-label { font-size: 0.65rem; color: #8e8e93; text-align: center; margin-top: 2px; }

@@ -8,6 +8,20 @@
 </a>
 {% endblock %}
 
+{% block flashes %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+<div class="act-toasts" id="act-toasts" aria-live="polite">
+    {% for category, message in messages %}
+    <div class="act-toast act-toast-{{ category }}" role="status">
+        <i class="bi {{ 'bi-check-circle-fill' if category == 'success' else ('bi-exclamation-triangle-fill' if category == 'warning' else ('bi-x-circle-fill' if category == 'danger' else 'bi-info-circle-fill')) }}"></i>
+        <span>{{ message }}</span>
+        <button type="button" class="act-toast-close" aria-label="Cerrar">&times;</button>
+    </div>
+    {% endfor %}
+</div>
+{% endwith %}
+{% endblock %}
+
 {% block content %}
 <!-- Encabezado -->
 <div class="tile mb-3 act-header">
@@ -15,7 +29,7 @@
         <div class="act-header-icon"><i class="bi bi-stars"></i></div>
         <div class="flex-grow-1">
             <h5 class="mb-0 fw-bold">Actividades</h5>
-            <small class="text-muted">Ping pong · Inflable · Rifa — recaudado total <strong class="text-success">{{ money(total_recaudado) }}</strong></small>
+            <small class="text-muted">Ping pong · Inflable · Rifa — recaudado total <strong class="text-success" id="act-total-recaudado">{{ money(total_recaudado) }}</strong></small>
         </div>
         <a href="{{ url_for('actividades.exportar_excel', codigo=stand.codigo_acceso) }}" class="btn btn-sm btn-outline-success" title="Descargar Excel">
             <i class="bi bi-file-earmark-excel"></i><span class="d-none d-sm-inline"> Excel</span>
@@ -314,9 +328,13 @@
                     </button>
                 </div>
             </div>
-            <div class="small text-muted mt-2">
-                Participan solo los <strong>pagados</strong>: {{ rifa_pagados|length }} persona(s) con {{ rifa_pagados|sum(attribute='cantidad') }} número(s). Cada número es una chance.
-                {% if resumen.rifa.pendientes %}<span class="text-warning-emphasis">({{ resumen.rifa.pendientes }} con pago pendiente no entran.)</span>{% endif %}
+            {% set elegibles = rifa_pagados|rejectattr('id', 'in', ganadores_ids|list)|list %}
+            <div class="small text-muted mt-2" id="rifa-info"
+                 data-todos-p="{{ rifa_pagados|length }}" data-todos-n="{{ rifa_pagados|sum(attribute='cantidad') }}"
+                 data-excl-p="{{ elegibles|length }}" data-excl-n="{{ elegibles|sum(attribute='cantidad') }}">
+                Participan solo los <strong>pagados</strong>: <strong data-rifa="p">{{ elegibles|length }}</strong> persona(s) con <strong data-rifa="n">{{ elegibles|sum(attribute='cantidad') }}</strong> número(s). Cada número es una chance.
+                {% if ganadores_ids %}<span data-rifa="nota">Los que ya ganaron no entran.</span>{% endif %}
+                {% if resumen.rifa.pendientes %}<span class="text-warning-emphasis">({{ resumen.rifa.pendientes }} con pago pendiente no entran: márcalos como pagados para que participen.)</span>{% endif %}
             </div>
             {% else %}
             <div class="text-center small text-success fw-semibold py-2"><i class="bi bi-check-circle-fill"></i> Todos los premios ya fueron sorteados.</div>
@@ -392,11 +410,11 @@
                     <div class="row g-2 mb-2">
                         <div class="col-6" id="edit-cantidad-wrap">
                             <label class="form-label small fw-semibold">Cantidad</label>
-                            <input type="number" class="form-control" name="cantidad" min="1" max="500">
+                            <input type="number" inputmode="numeric" class="form-control" name="cantidad" min="1" max="500" onfocus="this.select()">
                         </div>
                         <div class="col-6">
                             <label class="form-label small fw-semibold">Monto ($)</label>
-                            <input type="number" class="form-control" name="monto" min="0">
+                            <input type="number" inputmode="numeric" class="form-control" name="monto" min="0" onfocus="this.select()">
                         </div>
                     </div>
                     <label class="form-label small fw-semibold">Pago</label>
@@ -408,7 +426,7 @@
                         <input type="radio" class="btn-check" name="pago" id="edit-tra" value="transferencia">
                         <label class="btn btn-outline-primary btn-sm" for="edit-tra"><i class="bi bi-phone"></i> Transf.</label>
                     </div>
-                    <div class="form-text">Si cambias la cantidad, el monto se recalcula con la cuota actual.</div>
+                    <div class="form-text" id="edit-cantidad-hint">Si cambias la cantidad, el monto se recalcula con la cuota actual.</div>
                 </div>
                 <div class="modal-footer py-2 d-flex justify-content-between">
                     <button type="button" class="btn btn-sm btn-outline-danger" id="btn-eliminar-registro"><i class="bi bi-trash"></i> Eliminar</button>
@@ -520,10 +538,10 @@
 </div>
 
 <!-- Overlay sorteo -->
-<div class="sorteo-overlay" id="sorteo-overlay" aria-hidden="true">
+<div class="sorteo-overlay" id="sorteo-overlay" role="dialog" aria-modal="true" aria-label="Resultado del sorteo" aria-hidden="true">
     <div class="sorteo-stage">
         <div class="sorteo-premio" id="sorteo-premio"></div>
-        <div class="sorteo-roller" id="sorteo-roller">...</div>
+        <div class="sorteo-roller" id="sorteo-roller" aria-live="polite">...</div>
         <div class="sorteo-desc" id="sorteo-desc"></div>
         <div class="sorteo-info" id="sorteo-info"></div>
         <button type="button" class="btn btn-light fw-semibold mt-3" id="sorteo-cerrar" style="display:none;">Listo</button>
@@ -677,6 +695,41 @@
         document.addEventListener('click', e => { if (!box.contains(e.target)) cerrar(); });
     });
 
+
+    // ---------- Avisos flotantes ----------
+    document.querySelectorAll('#act-toasts .act-toast').forEach((t, i) => {
+        const cerrar = () => { t.classList.add('hide'); setTimeout(() => t.remove(), 300); };
+        t.querySelector('.act-toast-close').addEventListener('click', cerrar);
+        const dur = t.classList.contains('act-toast-success') ? 4500 : 9000;
+        setTimeout(cerrar, dur + i * 400);
+    });
+
+    // ---------- Cantidad con − / + ----------
+    document.querySelectorAll('.act-stepper').forEach(st => {
+        const inp = st.querySelector('input');
+        inp.addEventListener('focus', () => inp.select());
+        st.querySelectorAll('.act-step').forEach(b => b.addEventListener('click', () => {
+            const v = Math.min(500, Math.max(1, (parseInt(inp.value) || 1) + parseInt(b.dataset.step)));
+            inp.value = v;
+            inp.dispatchEvent(new Event('input'));
+        }));
+        inp.addEventListener('blur', () => { if (!(parseInt(inp.value) >= 1)) { inp.value = 1; inp.dispatchEvent(new Event('input')); } });
+    });
+
+    // ---------- Rifa: conteo segun "quien ya gano no participa" ----------
+    const rifaInfo = document.getElementById('rifa-info');
+    const chkExcl = document.getElementById('excluir-ganadores');
+    if (rifaInfo && chkExcl) {
+        const pintar = () => {
+            const ex = chkExcl.checked;
+            rifaInfo.querySelector('[data-rifa="p"]').textContent = ex ? rifaInfo.dataset.exclP : rifaInfo.dataset.todosP;
+            rifaInfo.querySelector('[data-rifa="n"]').textContent = ex ? rifaInfo.dataset.exclN : rifaInfo.dataset.todosN;
+            const nota = rifaInfo.querySelector('[data-rifa="nota"]');
+            if (nota) nota.style.display = ex ? '' : 'none';
+        };
+        chkExcl.addEventListener('change', pintar);
+    }
+
     // ---------- Total dinamico en formularios ----------
     document.querySelectorAll('.act-registro-form').forEach(form => {
         const cuota = parseInt(form.dataset.cuota) || 0;
@@ -720,6 +773,10 @@
                 if (r.dataset.metodo === 'efectivo') s.efectivo += m; else s.transferencia += m;
             } else { s.pendientes++; s.por_cobrar += m; }
         });
+        let total = 0;
+        document.querySelectorAll('.act-list .act-row[data-estado="pagado"]').forEach(r => total += parseInt(r.dataset.monto) || 0);
+        const tot = document.getElementById('act-total-recaudado');
+        if (tot) tot.textContent = fmt(total);
         const box = document.querySelector(`.act-stats[data-tipo="${tipo}"]`);
         if (!box) return;
         Object.entries(s).forEach(([k, v]) => {
@@ -768,6 +825,7 @@
         f.cantidad.value = b.dataset.cantidad;
         f.monto.value = b.dataset.monto;
         document.getElementById('edit-cantidad-wrap').style.display = b.dataset.tipo === 'torneo' ? 'none' : '';
+        document.getElementById('edit-cantidad-hint').style.display = b.dataset.tipo === 'torneo' ? 'none' : '';
         const radio = f.querySelector(`input[name="pago"][value="${b.dataset.pago}"]`);
         if (radio) radio.checked = true;
         f.cantidad.oninput = () => { f.monto.value = ''; f.monto.placeholder = 'se recalcula'; };
@@ -865,6 +923,7 @@
                     desc.textContent = ''; info.textContent = ''; cerrar.style.display = 'none';
                     roller.classList.remove('winner');
                     overlay.classList.add('show');
+                    overlay.setAttribute('aria-hidden', 'false');
                     const nombres = d.nombres.length ? d.nombres : [d.ganador];
                     let i = 0, delay = 45;
                     const total = 2600, start = performance.now();
@@ -878,6 +937,7 @@
                             desc.textContent = d.descripcion;
                             info.textContent = `Sorteado entre ${d.participantes} persona(s) y ${d.numeros} número(s)`;
                             cerrar.style.display = '';
+                            cerrar.focus();
                         }
                         i++;
                     })();

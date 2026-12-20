@@ -55,10 +55,12 @@ ${{ '{:,}'.format(x or 0).replace(',', '.') }}
             </div>
             {% if con_cantidad %}
             <div class="col-4 col-md-3">
-                <div class="input-group">
-                    <span class="input-group-text px-2" title="{{ label_cantidad }}"><i class="bi bi-hash"></i></span>
-                    <input type="number" class="form-control act-cantidad" name="cantidad" value="1" min="1" max="500" title="{{ label_cantidad }}">
+                <div class="act-stepper" title="{{ label_cantidad }}">
+                    <button type="button" class="act-step" data-step="-1" aria-label="Menos {{ label_cantidad|lower }}">−</button>
+                    <input type="number" inputmode="numeric" class="act-cantidad" name="cantidad" value="1" min="1" max="500" aria-label="{{ label_cantidad }}">
+                    <button type="button" class="act-step" data-step="1" aria-label="Más {{ label_cantidad|lower }}">+</button>
                 </div>
+                <div class="act-stepper-label">{{ label_cantidad }}</div>
             </div>
             {% endif %}
             <div class="col-12 col-md-8">
@@ -70,7 +72,7 @@ ${{ '{:,}'.format(x or 0).replace(',', '.') }}
                 </button>
             </div>
         </div>
-        {% if con_cantidad %}<div class="form-text mt-1">{{ label_cantidad }} × {{ money(cuota) }} c/u</div>{% endif %}
+        {% if con_cantidad %}<div class="form-text mt-1">{{ money(cuota) }} por {{ 'entrada' if tipo == 'inflable' else 'número' }}</div>{% endif %}
     </form>
 </div>
 {% endmacro %}
