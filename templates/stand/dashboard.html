@@ -154,6 +154,27 @@
     </div>
 </a>
 
+<!-- Actividades: Ping Pong / Inflable / Rifa -->
+<div class="tile mb-3" style="padding: 0; background: linear-gradient(135deg, #ff2d55, #af52de); color: white; height: auto;">
+    <a href="{{ url_for('actividades.index', codigo=stand.codigo_acceso) }}" class="tile-link d-block" style="color: white; padding: 1rem 1.25rem 0.6rem;">
+        <div class="d-flex align-items-center gap-3">
+            <div class="d-flex align-items-center justify-content-center" style="width: 52px; height: 52px; border-radius: 14px; background: rgba(255,255,255,0.2); flex-shrink: 0;">
+                <i class="bi bi-stars" style="font-size: 1.5rem;"></i>
+            </div>
+            <div>
+                <h5 class="mb-0 fw-bold" style="color: white;">Actividades</h5>
+                <small style="opacity: 0.85;">Torneo, inflable y rifa: inscritos, pagos, llaves y sorteos</small>
+            </div>
+            <i class="bi bi-chevron-right ms-auto" style="font-size: 1.2rem; opacity: 0.7;"></i>
+        </div>
+    </a>
+    <div class="d-flex gap-2" style="padding: 0 1.25rem 1rem;">
+        <a href="{{ url_for('actividades.index', codigo=stand.codigo_acceso, tab='torneo') }}" class="btn btn-sm flex-fill fw-semibold" style="background: rgba(255,255,255,0.22); color: white; border-radius: 10px;"><i class="bi bi-trophy"></i> Ping Pong</a>
+        <a href="{{ url_for('actividades.index', codigo=stand.codigo_acceso, tab='inflable') }}" class="btn btn-sm flex-fill fw-semibold" style="background: rgba(255,255,255,0.22); color: white; border-radius: 10px;"><i class="bi bi-balloon"></i> Inflable</a>
+        <a href="{{ url_for('actividades.index', codigo=stand.codigo_acceso, tab='rifa') }}" class="btn btn-sm flex-fill fw-semibold" style="background: rgba(255,255,255,0.22); color: white; border-radius: 10px;"><i class="bi bi-ticket-perforated"></i> Rifa</a>
+    </div>
+</div>
+
 <!-- Accesos rapidos -->
 <div class="row g-2">
     <div class="col-6 col-sm-3">

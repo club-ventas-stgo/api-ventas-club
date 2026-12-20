@@ -58,6 +58,7 @@ def create_app():
     from routes.cocina import cocina_bp
     from routes.registros import registros_bp
     from routes.sesiones import sesiones_bp
+    from routes.actividades import actividades_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(stand_bp)
@@ -65,6 +66,7 @@ def create_app():
     app.register_blueprint(cocina_bp)
     app.register_blueprint(registros_bp)
     app.register_blueprint(sesiones_bp)
+    app.register_blueprint(actividades_bp)
 
     @app.route('/api/health')
     def health():

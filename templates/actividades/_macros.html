@@ -1,0 +1,136 @@
+{% macro money(x) -%}
+${{ '{:,}'.format(x or 0).replace(',', '.') }}
+{%- endmacro %}
+
+{% macro stats(res, tipo, etiqueta_cantidad=None) %}
+<div class="row g-2 mb-3 act-stats" data-tipo="{{ tipo }}">
+    <div class="col-6 col-md-3">
+        <div class="tile stat-tile act-stat" style="background: linear-gradient(135deg, #007aff, #5856d6); color: white;">
+            <div class="stat-value" data-stat="inscritos">{{ res.inscritos }}</div>
+            <div class="stat-label">Inscritos{% if etiqueta_cantidad %} · <span data-stat="entradas">{{ res.entradas }}</span> {{ etiqueta_cantidad }}{% endif %}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="tile stat-tile act-stat" style="background: linear-gradient(135deg, #34c759, #30d158); color: white;">
+            <div class="stat-value"><span data-stat="pagados">{{ res.pagados }}</span><small style="font-size:.9rem;opacity:.85;"> / <span data-stat="pendientes">{{ res.pendientes }}</span> pend.</small></div>
+            <div class="stat-label">Pagados</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="tile stat-tile act-stat" style="background: linear-gradient(135deg, #1a1a2e, #16213e); color: white;">
+            <div class="stat-value" data-stat="recaudado">{{ money(res.recaudado) }}</div>
+            <div class="stat-label"><i class="bi bi-cash"></i> <span data-stat="efectivo">{{ money(res.efectivo) }}</span> · <i class="bi bi-phone"></i> <span data-stat="transferencia">{{ money(res.transferencia) }}</span></div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="tile stat-tile act-stat" style="background: linear-gradient(135deg, #ff9500, #ff6b00); color: white;">
+            <div class="stat-value" data-stat="por_cobrar">{{ money(res.por_cobrar) }}</div>
+            <div class="stat-label">Por cobrar</div>
+        </div>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro pago_selector(name, prefix, seleccionado='pendiente') %}
+<div class="btn-group w-100 pago-selector" role="group">
+    <input type="radio" class="btn-check" name="{{ name }}" id="{{ prefix }}-pend" value="pendiente" {{ 'checked' if seleccionado == 'pendiente' }}>
+    <label class="btn btn-outline-warning btn-sm" for="{{ prefix }}-pend"><i class="bi bi-hourglass-split"></i> Pendiente</label>
+    <input type="radio" class="btn-check" name="{{ name }}" id="{{ prefix }}-efe" value="efectivo" {{ 'checked' if seleccionado == 'efectivo' }}>
+    <label class="btn btn-outline-success btn-sm" for="{{ prefix }}-efe"><i class="bi bi-cash"></i> Efectivo</label>
+    <input type="radio" class="btn-check" name="{{ name }}" id="{{ prefix }}-tra" value="transferencia" {{ 'checked' if seleccionado == 'transferencia' }}>
+    <label class="btn btn-outline-primary btn-sm" for="{{ prefix }}-tra"><i class="bi bi-phone"></i> Transf.</label>
+</div>
+{% endmacro %}
+
+{% macro form_registro(stand, tipo, cuota, titulo, placeholder_desc, con_cantidad=False, label_cantidad='Cantidad') %}
+<div class="tile act-form mb-3">
+    <div class="act-section-title"><i class="bi bi-person-plus"></i> {{ titulo }}</div>
+    <form method="POST" action="{{ url_for('actividades.registrar', codigo=stand.codigo_acceso, tipo=tipo) }}" class="act-registro-form" data-cuota="{{ cuota }}">
+        <div class="row g-2">
+            <div class="col-12 col-md-{{ '4' if con_cantidad else '5' }}">
+                <input type="text" class="form-control" name="nombre" placeholder="Nombre" required maxlength="100" autocomplete="off">
+            </div>
+            <div class="col-{{ '8' if con_cantidad else '12' }} col-md-{{ '5' if con_cantidad else '7' }}">
+                <input type="text" class="form-control" name="descripcion" placeholder="{{ placeholder_desc }}" maxlength="200" autocomplete="off">
+            </div>
+            {% if con_cantidad %}
+            <div class="col-4 col-md-3">
+                <div class="input-group">
+                    <span class="input-group-text px-2" title="{{ label_cantidad }}"><i class="bi bi-hash"></i></span>
+                    <input type="number" class="form-control act-cantidad" name="cantidad" value="1" min="1" max="500" title="{{ label_cantidad }}">
+                </div>
+            </div>
+            {% endif %}
+            <div class="col-12 col-md-8">
+                {{ pago_selector('pago', 'nuevo-' ~ tipo) }}
+            </div>
+            <div class="col-12 col-md-4">
+                <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                    <i class="bi bi-plus-lg"></i> Registrar · <span class="act-total">{{ money(cuota) }}</span>
+                </button>
+            </div>
+        </div>
+        {% if con_cantidad %}<div class="form-text mt-1">{{ label_cantidad }} × {{ money(cuota) }} c/u</div>{% endif %}
+    </form>
+</div>
+{% endmacro %}
+
+{% macro lista_registros(stand, registros, tipo, titulo, etiqueta_cantidad=None, marcas={}) %}
+<div class="tile act-list mb-3" data-tipo="{{ tipo }}">
+    <div class="act-list-head">
+        <div class="act-section-title mb-0"><i class="bi bi-list-ul"></i> {{ titulo }} <span class="badge bg-secondary rounded-pill">{{ registros|length }}</span></div>
+        <div class="act-filtros btn-group btn-group-sm" role="group">
+            <button type="button" class="btn btn-outline-secondary active" data-filtro="todos">Todos</button>
+            <button type="button" class="btn btn-outline-secondary" data-filtro="pagado">Pagados</button>
+            <button type="button" class="btn btn-outline-secondary" data-filtro="pendiente">Pendientes</button>
+        </div>
+    </div>
+    <div class="px-2 pb-2">
+        <input type="search" class="form-control form-control-sm act-buscar" placeholder="Buscar por nombre o descripción...">
+    </div>
+    {% if registros %}
+    <div class="act-rows">
+        {% for r in registros %}
+        <div class="act-row {{ 'is-pagado' if r.pagado else 'is-pendiente' }}" id="reg-{{ r.id }}"
+             data-id="{{ r.id }}" data-estado="{{ r.estado_pago }}" data-metodo="{{ r.metodo_pago or '' }}"
+             data-monto="{{ r.monto or 0 }}" data-cantidad="{{ r.cantidad or 1 }}"
+             data-buscar="{{ (r.nombre ~ ' ' ~ (r.descripcion or ''))|lower }}">
+            <div class="act-row-num">{{ loop.index }}</div>
+            <div class="act-row-main">
+                <div class="act-row-name">
+                    {{ r.nombre }}
+                    {% for m in marcas.get(r.id, []) %}<span class="badge {{ m[0] }} ms-1">{% if m|length > 2 %}<i class="bi {{ m[2] }}"></i> {% endif %}{{ m[1] }}</span>{% endfor %}
+                </div>
+                <div class="act-row-meta">
+                    {% if r.descripcion %}<span>{{ r.descripcion }}</span> · {% endif %}
+                    {% if etiqueta_cantidad %}<span>{{ r.cantidad }} {{ etiqueta_cantidad }}</span> · {% endif %}
+                    <span class="fw-semibold">{{ money(r.monto) }}</span>
+                    · <span class="text-muted">{{ r.created_at|local_time('%d/%m %H:%M') }}</span>
+                </div>
+            </div>
+            <div class="act-row-actions">
+                <div class="btn-group btn-group-sm act-pago-btns" role="group" data-url="{{ url_for('actividades.cambiar_pago', codigo=stand.codigo_acceso, reg_id=r.id) }}">
+                    <button type="button" class="btn {{ 'btn-warning' if not r.pagado else 'btn-outline-warning' }}" data-pago="pendiente" title="Pendiente"><i class="bi bi-hourglass-split"></i></button>
+                    <button type="button" class="btn {{ 'btn-success' if r.metodo_pago == 'efectivo' else 'btn-outline-success' }}" data-pago="efectivo" title="Pagó en efectivo"><i class="bi bi-cash"></i></button>
+                    <button type="button" class="btn {{ 'btn-primary' if r.metodo_pago == 'transferencia' else 'btn-outline-primary' }}" data-pago="transferencia" title="Pagó por transferencia"><i class="bi bi-phone"></i></button>
+                </div>
+                <button type="button" class="btn btn-sm btn-light act-edit-btn" title="Editar"
+                        data-bs-toggle="modal" data-bs-target="#modal-editar-registro"
+                        data-url="{{ url_for('actividades.editar_registro', codigo=stand.codigo_acceso, reg_id=r.id) }}"
+                        data-delete-url="{{ url_for('actividades.eliminar_registro', codigo=stand.codigo_acceso, reg_id=r.id) }}"
+                        data-nombre="{{ r.nombre }}" data-descripcion="{{ r.descripcion or '' }}"
+                        data-cantidad="{{ r.cantidad or 1 }}" data-monto="{{ r.monto or 0 }}"
+                        data-pago="{{ r.metodo_pago if r.pagado else 'pendiente' }}"
+                        data-tipo="{{ tipo }}">
+                    <i class="bi bi-pencil"></i>
+                </button>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <div class="act-empty-filter text-center text-muted small py-3" style="display:none;">Sin resultados</div>
+    {% else %}
+    <div class="text-center text-muted small py-4"><i class="bi bi-inbox" style="font-size:1.5rem;"></i><br>Aún no hay registros</div>
+    {% endif %}
+</div>
+{% endmacro %}

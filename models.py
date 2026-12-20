@@ -135,3 +135,99 @@ class SesionIntegrante(db.Model):
     comentario = db.Column(db.String(200), nullable=True)
 
     integrante = db.relationship('Integrante', lazy='select')
+
+
+# ============================================================
+# ACTIVIDADES: Torneo de Ping Pong, Juego Inflable y Rifa
+# ============================================================
+
+class ActividadConfig(db.Model):
+    """Configuracion de actividades por stand (cuotas y nombres)."""
+    __tablename__ = 'actividad_config'
+
+    id = db.Column(db.Integer, primary_key=True)
+    stand_id = db.Column(db.Integer, db.ForeignKey('stands.id'), nullable=False, unique=True)
+    cuota_torneo = db.Column(db.Integer, default=1000)
+    cuota_inflable = db.Column(db.Integer, default=1000)
+    cuota_rifa = db.Column(db.Integer, default=1000)
+    torneo_nombre = db.Column(db.String(100), default='Torneo de Ping Pong')
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+    def cuota(self, tipo):
+        return {
+            'torneo': self.cuota_torneo,
+            'inflable': self.cuota_inflable,
+            'rifa': self.cuota_rifa,
+        }.get(tipo) or 0
+
+
+class ActividadRegistro(db.Model):
+    """Persona inscrita en una actividad (torneo / inflable / rifa)."""
+    __tablename__ = 'actividad_registros'
+
+    id = db.Column(db.Integer, primary_key=True)
+    stand_id = db.Column(db.Integer, db.ForeignKey('stands.id'), nullable=False)
+    tipo = db.Column(db.String(20), nullable=False)  # torneo | inflable | rifa
+    nombre = db.Column(db.String(100), nullable=False)
+    descripcion = db.Column(db.String(200))
+    cantidad = db.Column(db.Integer, default=1)  # entradas o numeros de rifa
+    monto = db.Column(db.Integer, default=1000)  # total a pagar
+    estado_pago = db.Column(db.String(20), default='pendiente')  # pendiente | pagado
+    metodo_pago = db.Column(db.String(20), nullable=True)  # efectivo | transferencia
+    pagado_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+    @property
+    def pagado(self):
+        return self.estado_pago == 'pagado'
+
+
+class TorneoPartido(db.Model):
+    """Enfrentamiento de la llave del torneo de ping pong."""
+    __tablename__ = 'torneo_partidos'
+
+    id = db.Column(db.Integer, primary_key=True)
+    stand_id = db.Column(db.Integer, db.ForeignKey('stands.id'), nullable=False)
+    ronda = db.Column(db.Integer, nullable=False)  # 1 = primera ronda
+    posicion = db.Column(db.Integer, nullable=False)  # indice dentro de la ronda
+    numero = db.Column(db.Integer, nullable=False)  # numero visible de partido
+    jugador1_id = db.Column(db.Integer, db.ForeignKey('actividad_registros.id', ondelete='SET NULL'), nullable=True)
+    jugador2_id = db.Column(db.Integer, db.ForeignKey('actividad_registros.id', ondelete='SET NULL'), nullable=True)
+    puntos1 = db.Column(db.Integer, default=0)
+    puntos2 = db.Column(db.Integer, default=0)
+    ganador_id = db.Column(db.Integer, db.ForeignKey('actividad_registros.id', ondelete='SET NULL'), nullable=True)
+    es_bye = db.Column(db.Boolean, default=False)  # pasa directo (sin rival)
+    estado = db.Column(db.String(20), default='pendiente')  # pendiente | finalizado
+    finalizado_at = db.Column(db.DateTime, nullable=True)
+
+    jugador1 = db.relationship('ActividadRegistro', foreign_keys=[jugador1_id], lazy='joined')
+    jugador2 = db.relationship('ActividadRegistro', foreign_keys=[jugador2_id], lazy='joined')
+    ganador = db.relationship('ActividadRegistro', foreign_keys=[ganador_id], lazy='joined')
+
+
+class RifaPremio(db.Model):
+    __tablename__ = 'rifa_premios'
+
+    id = db.Column(db.Integer, primary_key=True)
+    stand_id = db.Column(db.Integer, db.ForeignKey('stands.id'), nullable=False)
+    nombre = db.Column(db.String(150), nullable=False)
+    orden = db.Column(db.Integer, default=1)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class RifaSorteo(db.Model):
+    """Historial de sorteos de la rifa. Nunca se borra; se puede anular."""
+    __tablename__ = 'rifa_sorteos'
+
+    id = db.Column(db.Integer, primary_key=True)
+    stand_id = db.Column(db.Integer, db.ForeignKey('stands.id'), nullable=False)
+    premio_id = db.Column(db.Integer, db.ForeignKey('rifa_premios.id', ondelete='SET NULL'), nullable=True)
+    premio_nombre = db.Column(db.String(150), nullable=False)
+    registro_id = db.Column(db.Integer, db.ForeignKey('actividad_registros.id', ondelete='SET NULL'), nullable=True)
+    ganador_nombre = db.Column(db.String(100), nullable=False)
+    ganador_descripcion = db.Column(db.String(200))
+    participantes_en_sorteo = db.Column(db.Integer, default=0)
+    numeros_en_sorteo = db.Column(db.Integer, default=0)
+    anulado = db.Column(db.Boolean, default=False)
+    motivo_anulacion = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
