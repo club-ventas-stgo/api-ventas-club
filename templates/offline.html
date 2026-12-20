@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a2e">
+<title>Sin conexión · Ventas Club</title>
+<style>
+  body { margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center; text-align: center;
+         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+         background: radial-gradient(circle at 50% 40%, #24385f, #0e1630 70%); color: #fff; padding: 1.5rem; }
+  img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+  h1 { font-size: 1.3rem; margin: 1.2rem 0 .4rem; }
+  p { opacity: .8; font-size: .95rem; margin: 0 0 1.4rem; }
+  button { background: linear-gradient(135deg, #f5d77a, #c98f2a); color: #1a1a2e; border: 0; border-radius: 12px;
+           padding: .7rem 1.4rem; font-weight: 700; font-size: 1rem; }
+</style>
+</head>
+<body>
+  <div>
+    <img src="/static/icons/icon-192x192.png" alt="Ventas Club">
+    <h1>Sin conexión</h1>
+    <p>No hay internet en este momento. Revisa tu conexión y vuelve a intentar.</p>
+    <button onclick="location.reload()">Reintentar</button>
+  </div>
+</body>
+</html>

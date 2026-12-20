@@ -1,0 +1,21 @@
+{
+  "name": "Ventas Club",
+  "short_name": "Ventas Club",
+  "description": "Ventas, stands y actividades del Club: ping pong, inflable y rifa",
+  "id": "/",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0e1630",
+  "theme_color": "#1a1a2e",
+  "lang": "es-CL",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {"src": "/static/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/icons/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "/static/icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/static/icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

@@ -1,0 +1,791 @@
+{% extends "base.html" %}
+{% from "actividades/_macros.html" import money, stats, form_registro, lista_registros %}
+{% block title %}Actividades - {{ stand.nombre }}{% endblock %}
+
+{% block nav_items %}
+<a class="nav-link text-white py-0" href="{{ url_for('stand.dashboard', codigo=stand.codigo_acceso) }}">
+    <i class="bi bi-arrow-left"></i> {{ stand.nombre }}
+</a>
+{% endblock %}
+
+{% block content %}
+<!-- Encabezado -->
+<div class="tile mb-3 act-header">
+    <div class="d-flex align-items-center gap-2">
+        <div class="act-header-icon"><i class="bi bi-stars"></i></div>
+        <div class="flex-grow-1">
+            <h5 class="mb-0 fw-bold">Actividades</h5>
+            <small class="text-muted">Ping pong · Inflable · Rifa — recaudado total <strong class="text-success">{{ money(total_recaudado) }}</strong></small>
+        </div>
+        <a href="{{ url_for('actividades.exportar_excel', codigo=stand.codigo_acceso) }}" class="btn btn-sm btn-outline-success" title="Descargar Excel">
+            <i class="bi bi-file-earmark-excel"></i><span class="d-none d-sm-inline"> Excel</span>
+        </a>
+        <button class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#modal-config" title="Cuotas">
+            <i class="bi bi-sliders"></i>
+        </button>
+    </div>
+</div>
+
+<!-- 3 barras superiores -->
+<div class="control-tabs act-tabs">
+    <button type="button" class="control-tab {{ 'active' if tab == 'torneo' }}" data-tab="torneo">
+        <i class="bi bi-trophy"></i> <span class="tab-label">Ping Pong</span>
+    </button>
+    <button type="button" class="control-tab {{ 'active' if tab == 'inflable' }}" data-tab="inflable">
+        <i class="bi bi-balloon"></i> <span class="tab-label">Inflable</span>
+    </button>
+    <button type="button" class="control-tab {{ 'active' if tab == 'rifa' }}" data-tab="rifa">
+        <i class="bi bi-ticket-perforated"></i> <span class="tab-label">Rifa</span>
+    </button>
+</div>
+
+<!-- =========================================================== -->
+<!-- TORNEO DE PING PONG -->
+<!-- =========================================================== -->
+<div class="tab-panel {{ 'active' if tab == 'torneo' }}" id="panel-torneo">
+    <div class="act-panel-title"><i class="bi bi-trophy-fill text-warning"></i> {{ config.torneo_nombre }} <span class="text-muted small fw-normal">· cuota {{ money(config.cuota_torneo) }}</span></div>
+
+    {{ stats(resumen.torneo, 'torneo') }}
+
+    {% if torneo.campeon %}
+    <div class="tile act-campeon mb-3">
+        <div class="act-campeon-icon"><i class="bi bi-trophy-fill"></i></div>
+        <div>
+            <div class="small text-uppercase fw-semibold" style="opacity:.85;letter-spacing:.05em;">Campeón</div>
+            <div class="fs-4 fw-bold">{{ torneo.campeon.nombre }}</div>
+            {% if torneo.campeon.descripcion %}<div class="small" style="opacity:.85;">{{ torneo.campeon.descripcion }}</div>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% set sub_default = 'llaves' if torneo.partidos else 'inscritos' %}
+    <div class="act-subtabs mb-3">
+        <button type="button" class="act-subtab {{ 'active' if sub_default == 'inscritos' }}" data-sub="inscritos"><i class="bi bi-people"></i> Inscritos <span class="badge rounded-pill">{{ por_tipo.torneo|length }}</span></button>
+        <button type="button" class="act-subtab {{ 'active' if sub_default == 'llaves' }}" data-sub="llaves"><i class="bi bi-diagram-3"></i> Llaves</button>
+        <button type="button" class="act-subtab" data-sub="ranking" {{ 'disabled' if not torneo.partidos }}><i class="bi bi-bar-chart-line"></i> Ranking</button>
+    </div>
+
+    <div class="act-subpanel {{ 'active' if sub_default == 'inscritos' }}" data-sub="inscritos">
+    {{ form_registro(stand, 'torneo', config.cuota_torneo, 'Inscribir jugador', 'Descripción (opcional, ej: curso, apodo)') }}
+
+    {% set marcas_torneo = {} %}
+    {% if torneo.partidos %}
+        {% for r in por_tipo.torneo %}
+            {% if r.id in torneo.en_llave %}
+                {% set _ = marcas_torneo.update({r.id: [('bg-info-subtle text-info-emphasis', 'en llave')]}) %}
+            {% else %}
+                {% set _ = marcas_torneo.update({r.id: [('bg-danger-subtle text-danger-emphasis', 'fuera de llave')]}) %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+    {% if torneo.campeon %}{% set _ = marcas_torneo.update({torneo.campeon.id: [('bg-warning text-dark', 'campeón', 'bi-trophy-fill')]}) %}{% endif %}
+    {{ lista_registros(stand, por_tipo.torneo, 'torneo', 'Inscritos', marcas=marcas_torneo) }}
+    </div>
+
+    <!-- LLAVES -->
+    <div class="act-subpanel {{ 'active' if sub_default == 'llaves' }}" data-sub="llaves">
+    <div class="tile mb-3 act-llaves" id="llaves">
+        <div class="act-list-head">
+            <div class="act-section-title mb-0"><i class="bi bi-diagram-3"></i> Llaves del torneo</div>
+            {% if torneo.partidos %}
+            <div class="d-flex gap-1">
+                <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modal-generar"><i class="bi bi-shuffle"></i><span class="d-none d-sm-inline"> Re-sortear</span></button>
+                <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modal-reiniciar"><i class="bi bi-x-circle"></i><span class="d-none d-sm-inline"> Reiniciar</span></button>
+            </div>
+            {% endif %}
+        </div>
+
+        {% if not torneo.partidos %}
+        <div class="p-3 text-center">
+            <i class="bi bi-shuffle text-primary" style="font-size:2rem;"></i>
+            <p class="mb-1 fw-semibold">Todavía no se sortean las llaves</p>
+            <p class="small text-muted mb-3">Cuando estén todos inscritos, sortea los enfrentamientos al azar. Si el número de jugadores no calza (ej: 40), algunos pasan directo a la 2ª ronda para que nadie quede sin rival.</p>
+            <button class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#modal-generar" {{ 'disabled' if por_tipo.torneo|length < 2 }}>
+                <i class="bi bi-shuffle"></i> Sortear llaves
+            </button>
+            {% if por_tipo.torneo|length < 2 %}<div class="small text-muted mt-2">Necesitas al menos 2 inscritos.</div>{% endif %}
+        </div>
+        {% else %}
+            {% if torneo.fuera_llave %}
+            <div class="alert alert-warning small mx-2 mb-2 py-2">
+                <i class="bi bi-exclamation-triangle"></i> {{ torneo.fuera_llave|length }} inscrito(s) quedaron fuera de la llave ({{ torneo.fuera_llave|map(attribute='nombre')|join(', ') }}). Si quieres incluirlos, usa <strong>Re-sortear</strong>.
+            </div>
+            {% endif %}
+
+            {% set ronda_activa = namespace(n=torneo.rondas[-1].numero) %}
+            {% for r in torneo.rondas|reverse %}{% if r.jugados < r.total %}{% set ronda_activa.n = r.numero %}{% endif %}{% endfor %}
+
+            <div class="act-rondas px-2">
+                {% for r in torneo.rondas %}
+                <button type="button" class="act-ronda-pill {{ 'active' if r.numero == ronda_activa.n }} {{ 'done' if r.jugados == r.total }}" data-ronda="{{ r.numero }}">
+                    <span>{{ r.nombre }}</span>
+                    <small>{{ r.jugados }}/{{ r.total }}</small>
+                </button>
+                {% endfor %}
+            </div>
+
+            {% for r in torneo.rondas %}
+            <div class="act-ronda-panel {{ 'active' if r.numero == ronda_activa.n }}" data-ronda="{{ r.numero }}">
+                <div class="d-flex justify-content-between align-items-center px-2 pt-2">
+                    <div class="fw-bold">{{ r.nombre }}</div>
+                    <div class="small text-muted">{{ r.jugados }} de {{ r.total }} jugados{% if r.byes %} · {{ r.byes }} pasan directo{% endif %}</div>
+                </div>
+                <div class="row g-2 p-2">
+                    {% for p in r.partidos if not p.es_bye %}
+                    {% set orig = torneo.origen.get(p.id, (None, None)) %}
+                    {% set listo = p.jugador1 and p.jugador2 %}
+                    <div class="col-12 col-md-6 col-xl-4">
+                        <div class="match-card {{ 'is-done' if p.estado == 'finalizado' else ('is-ready' if listo else 'is-waiting') }}" id="partido-{{ p.id }}"
+                             data-url="{{ url_for('actividades.sumar_punto', codigo=stand.codigo_acceso, partido_id=p.id) }}">
+                            <div class="match-head">
+                                <span>Partido #{{ p.numero }}</span>
+                                {% if p.estado == 'finalizado' %}<span class="badge bg-success">Finalizado</span>
+                                {% elif listo %}<span class="badge bg-primary">Por jugar</span>
+                                {% else %}<span class="badge bg-secondary">Esperando</span>{% endif %}
+                            </div>
+                            {% for slot in (1, 2) %}
+                            {% set jug = p.jugador1 if slot == 1 else p.jugador2 %}
+                            {% set pts = p.puntos1 if slot == 1 else p.puntos2 %}
+                            <div class="match-player {{ 'winner' if p.ganador_id and jug and p.ganador_id == jug.id }} {{ 'loser' if p.ganador_id and jug and p.ganador_id != jug.id }}">
+                                <div class="match-name">
+                                    {% if jug %}
+                                        {% if p.ganador_id and p.ganador_id == jug.id %}<i class="bi bi-trophy-fill text-warning"></i>{% endif %}
+                                        {{ jug.nombre }}
+                                        {% if not jug.pagado %}<span class="badge bg-warning-subtle text-warning-emphasis" title="Pago pendiente">debe</span>{% endif %}
+                                        {% if jug.descripcion %}<div class="match-desc">{{ jug.descripcion }}</div>{% endif %}
+                                    {% else %}
+                                        <span class="text-muted fst-italic">Ganador partido #{{ orig[slot - 1] }}</span>
+                                    {% endif %}
+                                </div>
+                                {% if listo and p.estado != 'finalizado' %}
+                                <button type="button" class="btn btn-sm btn-light match-pt" data-jugador="{{ slot }}" data-delta="-1" aria-label="Restar punto">−</button>
+                                {% endif %}
+                                <div class="match-score" data-score="{{ slot }}">{{ pts or 0 }}</div>
+                                {% if listo and p.estado != 'finalizado' %}
+                                <button type="button" class="btn btn-sm btn-primary match-pt" data-jugador="{{ slot }}" data-delta="1" aria-label="Sumar punto">+1</button>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                            <div class="match-foot">
+                                {% if p.estado == 'finalizado' %}
+                                    <form method="POST" action="{{ url_for('actividades.deshacer_ganador', codigo=stand.codigo_acceso, partido_id=p.id) }}" onsubmit="return confirm('¿Deshacer el resultado del partido #{{ p.numero }}?');">
+                                        <button class="btn btn-sm btn-link text-muted p-0"><i class="bi bi-arrow-counterclockwise"></i> Deshacer</button>
+                                    </form>
+                                {% elif listo %}
+                                    <form method="POST" action="{{ url_for('actividades.marcar_ganador', codigo=stand.codigo_acceso, partido_id=p.id) }}" class="d-flex gap-1 w-100 match-win-form">
+                                        <button name="jugador" value="1" class="btn btn-sm btn-outline-success flex-fill text-truncate" data-nombre="{{ p.jugador1.nombre }}"><i class="bi bi-check2"></i> Gana {{ p.jugador1.nombre.split(' ')[0] }}</button>
+                                        <button name="jugador" value="2" class="btn btn-sm btn-outline-success flex-fill text-truncate" data-nombre="{{ p.jugador2.nombre }}"><i class="bi bi-check2"></i> Gana {{ p.jugador2.nombre.split(' ')[0] }}</button>
+                                    </form>
+                                {% else %}
+                                    <span class="small text-muted">Se habilita cuando estén ambos jugadores</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% if r.byes %}
+                <div class="act-byes mx-2 mb-2">
+                    <div class="small fw-semibold mb-1"><i class="bi bi-skip-forward-fill text-primary"></i> Pasan directo a la siguiente ronda ({{ r.byes }})</div>
+                    <div class="d-flex flex-wrap gap-1">
+                        {% for p in r.partidos if p.es_bye %}
+                        <span class="badge bg-light text-dark border">#{{ p.numero }} {{ p.jugador1.nombre if p.jugador1 else '—' }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+
+    </div>
+
+    <div class="act-subpanel" data-sub="ranking">
+    {% if torneo.partidos %}
+    <!-- Ranking -->
+    <div class="tile mb-3" id="ranking">
+        <div class="act-list-head">
+            <div class="act-section-title mb-0"><i class="bi bi-bar-chart-line"></i> Ranking y puntos</div>
+            <button class="btn btn-sm btn-light" data-bs-toggle="collapse" data-bs-target="#ranking-body"><i class="bi bi-chevron-expand"></i></button>
+        </div>
+        <div class="collapse show" id="ranking-body">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 act-table">
+                    <thead><tr><th>#</th><th>Jugador</th><th>Estado</th><th class="text-center" title="Ganados">PG</th><th class="text-center" title="Perdidos">PP</th><th class="text-center" title="Puntos a favor">PF</th><th class="text-center" title="Puntos en contra">PC</th><th class="text-center">Dif</th></tr></thead>
+                    <tbody>
+                    {% for s in torneo.ranking %}
+                    <tr class="{{ 'table-warning' if s.estado == 'Campeon' }} {{ 'text-muted' if s.estado.startswith('Eliminado') or s.estado.startswith('Fuera') }}">
+                        <td>{{ loop.index }}</td>
+                        <td class="fw-semibold">{{ s.reg.nombre }}</td>
+                        <td class="small">{% if s.estado == 'Campeon' %}<i class="bi bi-trophy-fill text-warning"></i> Campeón{% else %}{{ s.estado }}{% endif %}{% if s.byes %} <span class="badge bg-light text-dark border">pase directo</span>{% endif %}</td>
+                        <td class="text-center">{{ s.pg }}</td>
+                        <td class="text-center">{{ s.pp }}</td>
+                        <td class="text-center">{{ s.pf }}</td>
+                        <td class="text-center">{{ s.pc }}</td>
+                        <td class="text-center">{{ s.pf - s.pc }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+    </div>
+</div>
+
+<!-- =========================================================== -->
+<!-- JUEGO INFLABLE -->
+<!-- =========================================================== -->
+<div class="tab-panel {{ 'active' if tab == 'inflable' }}" id="panel-inflable">
+    <div class="act-panel-title"><i class="bi bi-balloon-fill text-danger"></i> Juego Inflable <span class="text-muted small fw-normal">· cuota {{ money(config.cuota_inflable) }}</span></div>
+    {{ stats(resumen.inflable, 'inflable', 'entradas') }}
+    {{ form_registro(stand, 'inflable', config.cuota_inflable, 'Registrar ingreso', 'Descripción (ej: hijo de ...)', True, 'Entradas') }}
+    {{ lista_registros(stand, por_tipo.inflable, 'inflable', 'Ingresos registrados', 'entrada(s)') }}
+</div>
+
+<!-- =========================================================== -->
+<!-- RIFA -->
+<!-- =========================================================== -->
+<div class="tab-panel {{ 'active' if tab == 'rifa' }}" id="panel-rifa">
+    <div class="act-panel-title"><i class="bi bi-ticket-perforated-fill text-primary"></i> Rifa <span class="text-muted small fw-normal">· {{ money(config.cuota_rifa) }} por número</span></div>
+    {{ stats(resumen.rifa, 'rifa', 'números') }}
+
+    <!-- Sorteo -->
+    <div class="tile mb-3 act-sorteo" id="sorteo">
+        <div class="act-section-title"><i class="bi bi-gift"></i> Premios y sorteo</div>
+        <div class="row g-2 mb-2" id="premios">
+            {% for premio in premios %}
+            {% set s = ganador_por_premio.get(premio.id) %}
+            <div class="col-12 col-md-6">
+                <div class="premio-card {{ 'has-winner' if s }}">
+                    <div class="premio-icon">{{ loop.index }}</div>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-bold text-truncate">{{ premio.nombre }}</div>
+                        {% if s %}
+                        <div class="small"><i class="bi bi-trophy-fill text-warning"></i> <strong>{{ s.ganador_nombre }}</strong>{% if s.ganador_descripcion %} <span class="text-muted">({{ s.ganador_descripcion }})</span>{% endif %}</div>
+                        {% else %}
+                        <div class="small text-muted">Por sortear</div>
+                        {% endif %}
+                    </div>
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-light" data-bs-toggle="dropdown"><i class="bi bi-three-dots-vertical"></i></button>
+                        <div class="dropdown-menu dropdown-menu-end p-2" style="min-width: 240px;">
+                            <form method="POST" action="{{ url_for('actividades.editar_premio', codigo=stand.codigo_acceso, premio_id=premio.id) }}" class="d-flex gap-1 mb-2">
+                                <input type="text" name="nombre" class="form-control form-control-sm" value="{{ premio.nombre }}" maxlength="150" required>
+                                <button class="btn btn-sm btn-primary"><i class="bi bi-check"></i></button>
+                            </form>
+                            <form method="POST" action="{{ url_for('actividades.eliminar_premio', codigo=stand.codigo_acceso, premio_id=premio.id) }}" onsubmit="return confirm('¿Eliminar este premio?');">
+                                <button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-trash"></i> Eliminar premio</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <form method="POST" action="{{ url_for('actividades.agregar_premio', codigo=stand.codigo_acceso) }}" class="d-flex gap-1 mb-3">
+            <input type="text" name="nombre" class="form-control form-control-sm" placeholder="Agregar otro premio..." maxlength="150" required>
+            <button class="btn btn-sm btn-outline-primary text-nowrap"><i class="bi bi-plus"></i> Premio</button>
+        </form>
+
+        {% set pendientes_premios = premios|rejectattr('id', 'in', ganador_por_premio.keys()|list)|list %}
+        <form id="form-sorteo" method="POST" action="{{ url_for('actividades.sortear', codigo=stand.codigo_acceso) }}" class="sorteo-box">
+            {% if pendientes_premios %}
+            <div class="row g-2 align-items-center">
+                <div class="col-12 col-md-5">
+                    <select name="premio_id" class="form-select" required>
+                        {% for premio in pendientes_premios %}<option value="{{ premio.id }}">{{ premio.nombre }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 col-md-4">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="excluir_ganadores" value="1" id="excluir-ganadores" checked>
+                        <label class="form-check-label small" for="excluir-ganadores">Quien ya ganó no participa de nuevo</label>
+                    </div>
+                </div>
+                <div class="col-12 col-md-3">
+                    <button type="submit" class="btn btn-lg btn-sortear w-100" {{ 'disabled' if not rifa_pagados }}>
+                        <i class="bi bi-shuffle"></i> Sortear
+                    </button>
+                </div>
+            </div>
+            <div class="small text-muted mt-2">
+                Participan solo los <strong>pagados</strong>: {{ rifa_pagados|length }} persona(s) con {{ rifa_pagados|sum(attribute='cantidad') }} número(s). Cada número es una chance.
+                {% if resumen.rifa.pendientes %}<span class="text-warning-emphasis">({{ resumen.rifa.pendientes }} con pago pendiente no entran.)</span>{% endif %}
+            </div>
+            {% else %}
+            <div class="text-center small text-success fw-semibold py-2"><i class="bi bi-check-circle-fill"></i> Todos los premios ya fueron sorteados.</div>
+            {% endif %}
+        </form>
+    </div>
+
+    {{ form_registro(stand, 'rifa', config.cuota_rifa, 'Vender números', 'Descripción (ej: hijo de ..., teléfono)', True, 'Números') }}
+
+    {% set marcas_rifa = {} %}
+    {% for s in sorteos if not s.anulado and s.registro_id %}
+        {% set _ = marcas_rifa.update({s.registro_id: marcas_rifa.get(s.registro_id, []) + [('bg-warning text-dark', s.premio_nombre, 'bi-trophy-fill')]}) %}
+    {% endfor %}
+    {{ lista_registros(stand, por_tipo.rifa, 'rifa', 'Participantes', 'número(s)', marcas=marcas_rifa) }}
+
+    <!-- Historial -->
+    <div class="tile mb-3" id="historial">
+        <div class="act-list-head">
+            <div class="act-section-title mb-0"><i class="bi bi-clock-history"></i> Historial de sorteos <span class="badge bg-secondary rounded-pill">{{ sorteos|length }}</span></div>
+        </div>
+        {% if sorteos %}
+        <div class="act-rows">
+            {% for s in sorteos %}
+            <div class="act-row {{ 'is-anulado' if s.anulado }}">
+                <div class="act-row-num"><i class="bi {{ 'bi-x-circle text-danger' if s.anulado else 'bi-trophy-fill text-warning' }}"></i></div>
+                <div class="act-row-main">
+                    <div class="act-row-name">{{ s.ganador_nombre }} <span class="badge bg-primary-subtle text-primary-emphasis">{{ s.premio_nombre }}</span>
+                        {% if s.anulado %}<span class="badge bg-danger">Anulado</span>{% endif %}</div>
+                    <div class="act-row-meta">
+                        {% if s.ganador_descripcion %}{{ s.ganador_descripcion }} · {% endif %}
+                        {{ s.created_at|local_time('%d/%m/%Y %H:%M:%S') }} · entre {{ s.participantes_en_sorteo }} persona(s) / {{ s.numeros_en_sorteo }} número(s)
+                        {% if s.anulado and s.motivo_anulacion %}<br><span class="text-danger">Motivo: {{ s.motivo_anulacion }}</span>{% endif %}
+                    </div>
+                </div>
+                {% if not s.anulado %}
+                <div class="act-row-actions">
+                    <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modal-anular"
+                            data-url="{{ url_for('actividades.anular_sorteo', codigo=stand.codigo_acceso, sorteo_id=s.id) }}"
+                            data-texto="{{ s.premio_nombre }} → {{ s.ganador_nombre }}">Anular</button>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-center text-muted small py-4">Aún no se realizan sorteos</div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- =========================================================== -->
+<!-- MODALES -->
+<!-- =========================================================== -->
+
+<!-- Editar registro (compartido) -->
+<div class="modal fade" id="modal-editar-registro" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" id="form-editar-registro">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fw-bold"><i class="bi bi-pencil"></i> Editar registro</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Nombre</label>
+                        <input type="text" class="form-control" name="nombre" required maxlength="100">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Descripción</label>
+                        <input type="text" class="form-control" name="descripcion" maxlength="200">
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6" id="edit-cantidad-wrap">
+                            <label class="form-label small fw-semibold">Cantidad</label>
+                            <input type="number" class="form-control" name="cantidad" min="1" max="500">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Monto ($)</label>
+                            <input type="number" class="form-control" name="monto" min="0">
+                        </div>
+                    </div>
+                    <label class="form-label small fw-semibold">Pago</label>
+                    <div class="btn-group w-100 pago-selector" role="group">
+                        <input type="radio" class="btn-check" name="pago" id="edit-pend" value="pendiente">
+                        <label class="btn btn-outline-warning btn-sm" for="edit-pend"><i class="bi bi-hourglass-split"></i> Pendiente</label>
+                        <input type="radio" class="btn-check" name="pago" id="edit-efe" value="efectivo">
+                        <label class="btn btn-outline-success btn-sm" for="edit-efe"><i class="bi bi-cash"></i> Efectivo</label>
+                        <input type="radio" class="btn-check" name="pago" id="edit-tra" value="transferencia">
+                        <label class="btn btn-outline-primary btn-sm" for="edit-tra"><i class="bi bi-phone"></i> Transf.</label>
+                    </div>
+                    <div class="form-text">Si cambias la cantidad, el monto se recalcula con la cuota actual.</div>
+                </div>
+                <div class="modal-footer py-2 d-flex justify-content-between">
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="btn-eliminar-registro"><i class="bi bi-trash"></i> Eliminar</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Guardar</button>
+                </div>
+            </form>
+            <form method="POST" id="form-eliminar-registro" class="d-none"></form>
+        </div>
+    </div>
+</div>
+
+<!-- Generar llaves -->
+<div class="modal fade" id="modal-generar" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('actividades.generar_llaves', codigo=stand.codigo_acceso) }}">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fw-bold"><i class="bi bi-shuffle"></i> Sortear llaves</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    {% if torneo.partidos %}
+                    <div class="alert alert-danger small py-2"><i class="bi bi-exclamation-triangle"></i> Ya hay llaves. Al volver a sortear se <strong>borran todos los partidos y resultados</strong> actuales.</div>
+                    {% endif %}
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="solo_pagados" value="1" id="solo-pagados">
+                        <label class="form-check-label" for="solo-pagados">Incluir solo a los que ya pagaron</label>
+                    </div>
+                    <div class="act-preview" id="preview-llave"
+                         data-total="{{ por_tipo.torneo|length }}" data-pagados="{{ resumen.torneo.pagados }}"></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-shuffle"></i> Sortear ahora</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Reiniciar llaves -->
+<div class="modal fade" id="modal-reiniciar" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold text-danger">Reiniciar llaves</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center small">Se borran todos los partidos y resultados. Los inscritos y sus pagos se mantienen.</div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                <form method="POST" action="{{ url_for('actividades.reiniciar_llaves', codigo=stand.codigo_acceso) }}">
+                    <button class="btn btn-danger btn-sm">Reiniciar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Anular sorteo -->
+<div class="modal fade" id="modal-anular" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <form method="POST" id="form-anular">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fw-bold text-danger">Anular sorteo</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small mb-2" id="anular-texto"></p>
+                    <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo (ej: no estaba presente)" maxlength="200">
+                    <div class="form-text">Queda registrado en el historial y el premio se puede volver a sortear.</div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button class="btn btn-danger btn-sm">Anular</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Configuracion -->
+<div class="modal fade" id="modal-config" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('actividades.guardar_config', codigo=stand.codigo_acceso) }}">
+                <input type="hidden" name="tab" value="{{ tab }}" class="act-tab-input">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fw-bold"><i class="bi bi-sliders"></i> Cuotas</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label small fw-semibold">Nombre del torneo</label>
+                    <input type="text" name="torneo_nombre" class="form-control form-control-sm mb-2" value="{{ config.torneo_nombre }}" maxlength="100">
+                    <label class="form-label small fw-semibold">Cuota torneo ($)</label>
+                    <input type="number" name="cuota_torneo" class="form-control form-control-sm mb-2" value="{{ config.cuota_torneo }}" min="0">
+                    <label class="form-label small fw-semibold">Cuota inflable ($)</label>
+                    <input type="number" name="cuota_inflable" class="form-control form-control-sm mb-2" value="{{ config.cuota_inflable }}" min="0">
+                    <label class="form-label small fw-semibold">Valor número de rifa ($)</label>
+                    <input type="number" name="cuota_rifa" class="form-control form-control-sm" value="{{ config.cuota_rifa }}" min="0">
+                </div>
+                <div class="modal-footer py-2">
+                    <button class="btn btn-primary btn-sm w-100">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Overlay sorteo -->
+<div class="sorteo-overlay" id="sorteo-overlay" aria-hidden="true">
+    <div class="sorteo-stage">
+        <div class="sorteo-premio" id="sorteo-premio"></div>
+        <div class="sorteo-roller" id="sorteo-roller">...</div>
+        <div class="sorteo-desc" id="sorteo-desc"></div>
+        <div class="sorteo-info" id="sorteo-info"></div>
+        <button type="button" class="btn btn-light fw-semibold mt-3" id="sorteo-cerrar" style="display:none;">Listo</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const fmt = n => '$' + (n || 0).toLocaleString('es-CL');
+    const ajaxHeaders = {'X-Requested-With': 'XMLHttpRequest'};
+
+    // ---------- Tabs (3 barras superiores) ----------
+    const tabs = document.querySelectorAll('.act-tabs .control-tab');
+    tabs.forEach(btn => btn.addEventListener('click', () => {
+        tabs.forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + btn.dataset.tab));
+        document.querySelectorAll('.act-tab-input').forEach(i => i.value = btn.dataset.tab);
+        const url = new URL(location.href);
+        url.searchParams.set('tab', btn.dataset.tab);
+        url.hash = '';
+        history.replaceState(null, '', url);
+        window.scrollTo({top: 0, behavior: 'smooth'});
+    }));
+
+    // ---------- Sub-secciones del torneo ----------
+    function abrirSub(sub) {
+        document.querySelectorAll('.act-subtab').forEach(b => b.classList.toggle('active', b.dataset.sub === sub));
+        document.querySelectorAll('.act-subpanel').forEach(p => p.classList.toggle('active', p.dataset.sub === sub));
+    }
+    document.querySelectorAll('.act-subtab').forEach(b => b.addEventListener('click', () => abrirSub(b.dataset.sub)));
+    if (location.hash) {
+        const destino = document.querySelector(location.hash);
+        const sp = destino && destino.closest('.act-subpanel');
+        if (sp) abrirSub(sp.dataset.sub);
+    }
+
+    // Resaltar el elemento del ancla tras redirigir
+    if (location.hash) {
+        const el = document.querySelector(location.hash);
+        if (el) {
+            setTimeout(() => {
+                el.scrollIntoView({block: 'center'});
+                el.classList.add('act-flash');
+                setTimeout(() => el.classList.remove('act-flash'), 1600);
+            }, 60);
+        }
+    }
+
+    // ---------- Total dinamico en formularios ----------
+    document.querySelectorAll('.act-registro-form').forEach(form => {
+        const cuota = parseInt(form.dataset.cuota) || 0;
+        const cant = form.querySelector('.act-cantidad');
+        const total = form.querySelector('.act-total');
+        if (cant && total) cant.addEventListener('input', () => total.textContent = fmt(cuota * Math.max(1, parseInt(cant.value) || 1)));
+    });
+
+    // ---------- Listas: filtro y busqueda ----------
+    document.querySelectorAll('.act-list').forEach(list => {
+        let filtro = 'todos';
+        const input = list.querySelector('.act-buscar');
+        const empty = list.querySelector('.act-empty-filter');
+        function aplicar() {
+            const q = (input.value || '').toLowerCase().trim();
+            let visibles = 0;
+            list.querySelectorAll('.act-row').forEach(row => {
+                const ok = (filtro === 'todos' || row.dataset.estado === filtro) && (!q || row.dataset.buscar.includes(q));
+                row.style.display = ok ? '' : 'none';
+                if (ok) visibles++;
+            });
+            if (empty) empty.style.display = visibles ? 'none' : '';
+        }
+        input.addEventListener('input', aplicar);
+        list.querySelectorAll('[data-filtro]').forEach(b => b.addEventListener('click', () => {
+            filtro = b.dataset.filtro;
+            list.querySelectorAll('[data-filtro]').forEach(x => x.classList.toggle('active', x === b));
+            aplicar();
+        }));
+    });
+
+    // ---------- Cambio de pago rapido (AJAX) ----------
+    function recalcular(tipo) {
+        const rows = document.querySelectorAll(`.act-list[data-tipo="${tipo}"] .act-row`);
+        const s = {inscritos: 0, entradas: 0, pagados: 0, pendientes: 0, recaudado: 0, efectivo: 0, transferencia: 0, por_cobrar: 0};
+        rows.forEach(r => {
+            const m = parseInt(r.dataset.monto) || 0;
+            s.inscritos++; s.entradas += parseInt(r.dataset.cantidad) || 1;
+            if (r.dataset.estado === 'pagado') {
+                s.pagados++; s.recaudado += m;
+                if (r.dataset.metodo === 'efectivo') s.efectivo += m; else s.transferencia += m;
+            } else { s.pendientes++; s.por_cobrar += m; }
+        });
+        const box = document.querySelector(`.act-stats[data-tipo="${tipo}"]`);
+        if (!box) return;
+        Object.entries(s).forEach(([k, v]) => {
+            const el = box.querySelector(`[data-stat="${k}"]`);
+            if (el) el.textContent = ['recaudado', 'efectivo', 'transferencia', 'por_cobrar'].includes(k) ? fmt(v) : v;
+        });
+    }
+
+    const estilos = {pendiente: 'warning', efectivo: 'success', transferencia: 'primary'};
+    document.querySelectorAll('.act-pago-btns').forEach(group => {
+        group.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+            const pago = btn.dataset.pago;
+            const row = group.closest('.act-row');
+            const fd = new FormData();
+            fd.append('pago', pago);
+            group.querySelectorAll('button').forEach(b => b.disabled = true);
+            fetch(group.dataset.url, {method: 'POST', headers: ajaxHeaders, body: fd})
+                .then(r => r.json())
+                .then(d => {
+                    if (!d.success) throw new Error(d.error);
+                    group.querySelectorAll('button').forEach(b => {
+                        const k = b.dataset.pago, on = k === pago;
+                        b.className = 'btn ' + (on ? 'btn-' : 'btn-outline-') + estilos[k];
+                    });
+                    row.dataset.estado = d.estado_pago;
+                    row.dataset.metodo = d.metodo_pago || '';
+                    row.classList.toggle('is-pagado', d.estado_pago === 'pagado');
+                    row.classList.toggle('is-pendiente', d.estado_pago !== 'pagado');
+                    const edit = row.querySelector('.act-edit-btn');
+                    if (edit) edit.dataset.pago = pago;
+                    recalcular(group.closest('.act-list').dataset.tipo);
+                })
+                .catch(e => alert(e.message || 'Error de conexión'))
+                .finally(() => group.querySelectorAll('button').forEach(b => b.disabled = false));
+        }));
+    });
+
+    // ---------- Modal editar ----------
+    const modalEditar = document.getElementById('modal-editar-registro');
+    modalEditar.addEventListener('show.bs.modal', ev => {
+        const b = ev.relatedTarget;
+        const f = document.getElementById('form-editar-registro');
+        f.action = b.dataset.url;
+        f.nombre.value = b.dataset.nombre;
+        f.descripcion.value = b.dataset.descripcion;
+        f.cantidad.value = b.dataset.cantidad;
+        f.monto.value = b.dataset.monto;
+        document.getElementById('edit-cantidad-wrap').style.display = b.dataset.tipo === 'torneo' ? 'none' : '';
+        const radio = f.querySelector(`input[name="pago"][value="${b.dataset.pago}"]`);
+        if (radio) radio.checked = true;
+        f.cantidad.oninput = () => { f.monto.value = ''; f.monto.placeholder = 'se recalcula'; };
+        const del = document.getElementById('form-eliminar-registro');
+        del.action = b.dataset.deleteUrl;
+        document.getElementById('btn-eliminar-registro').onclick = () => {
+            if (confirm('¿Eliminar a ' + b.dataset.nombre + '?')) del.submit();
+        };
+    });
+
+    // ---------- Torneo: rondas ----------
+    document.querySelectorAll('.act-ronda-pill').forEach(p => p.addEventListener('click', () => {
+        document.querySelectorAll('.act-ronda-pill').forEach(x => x.classList.toggle('active', x === p));
+        document.querySelectorAll('.act-ronda-panel').forEach(x => x.classList.toggle('active', x.dataset.ronda === p.dataset.ronda));
+    }));
+    // Abrir la ronda del partido del ancla
+    if (location.hash.startsWith('#partido-')) {
+        const card = document.querySelector(location.hash);
+        const panel = card && card.closest('.act-ronda-panel');
+        if (panel) {
+            document.querySelectorAll('.act-ronda-panel').forEach(x => x.classList.toggle('active', x === panel));
+            document.querySelectorAll('.act-ronda-pill').forEach(x => x.classList.toggle('active', x.dataset.ronda === panel.dataset.ronda));
+            setTimeout(() => card.scrollIntoView({block: 'center'}), 80);
+        }
+    }
+
+    // ---------- Torneo: puntos (AJAX) ----------
+    document.querySelectorAll('.match-card .match-pt').forEach(btn => btn.addEventListener('click', () => {
+        const card = btn.closest('.match-card');
+        const fd = new FormData();
+        fd.append('jugador', btn.dataset.jugador);
+        fd.append('delta', btn.dataset.delta);
+        btn.disabled = true;
+        fetch(card.dataset.url, {method: 'POST', headers: ajaxHeaders, body: fd})
+            .then(r => r.json())
+            .then(d => {
+                if (!d.success) throw new Error(d.error);
+                card.querySelector('[data-score="1"]').textContent = d.puntos1;
+                card.querySelector('[data-score="2"]').textContent = d.puntos2;
+                const sc = card.querySelector(`[data-score="${btn.dataset.jugador}"]`);
+                sc.classList.remove('bump'); void sc.offsetWidth; sc.classList.add('bump');
+            })
+            .catch(e => alert(e.message || 'Error de conexión'))
+            .finally(() => btn.disabled = false);
+    }));
+    document.querySelectorAll('.match-win-form').forEach(f => f.addEventListener('submit', ev => {
+        const b = ev.submitter;
+        if (b && !confirm('¿Confirmar que gana ' + b.dataset.nombre + '?')) ev.preventDefault();
+    }));
+
+    // ---------- Torneo: previsualizacion de la llave ----------
+    const prev = document.getElementById('preview-llave');
+    const chk = document.getElementById('solo-pagados');
+    function nombreRonda(m) {
+        return m === 1 ? 'Final' : m === 2 ? 'Semifinal' : m === 4 ? 'Cuartos de final' : m === 8 ? 'Octavos de final' : m + 'avos de final';
+    }
+    function preview() {
+        const n = chk.checked ? parseInt(prev.dataset.pagados) : parseInt(prev.dataset.total);
+        if (n < 2) { prev.innerHTML = '<div class="text-danger small">Se necesitan al menos 2 jugadores.</div>'; return; }
+        const t = Math.pow(2, Math.ceil(Math.log2(n)));
+        const byes = t - n, reales = (t / 2) - byes;
+        prev.innerHTML = `<div class="small"><strong>${n}</strong> jugadores → parte en <strong>${nombreRonda(t / 2)}</strong>.<br>` +
+            (byes ? `${reales} partido(s) en 1ª ronda (${reales * 2} jugadores) y <strong>${byes}</strong> pasan directo a la 2ª ronda.` :
+                    `Calza perfecto: ${t / 2} partidos en 1ª ronda, nadie pasa directo.`) +
+            `<br>Los enfrentamientos se sortean al azar.</div>`;
+    }
+    if (prev) { chk.addEventListener('change', preview); preview(); }
+
+    // ---------- Rifa: anular ----------
+    document.getElementById('modal-anular').addEventListener('show.bs.modal', ev => {
+        document.getElementById('form-anular').action = ev.relatedTarget.dataset.url;
+        document.getElementById('anular-texto').textContent = ev.relatedTarget.dataset.texto;
+    });
+
+    // ---------- Rifa: sorteo con animacion ----------
+    const formSorteo = document.getElementById('form-sorteo');
+    if (formSorteo && formSorteo.premio_id) {
+        formSorteo.addEventListener('submit', ev => {
+            ev.preventDefault();
+            const overlay = document.getElementById('sorteo-overlay');
+            const roller = document.getElementById('sorteo-roller');
+            const premioEl = document.getElementById('sorteo-premio');
+            const desc = document.getElementById('sorteo-desc');
+            const info = document.getElementById('sorteo-info');
+            const cerrar = document.getElementById('sorteo-cerrar');
+            const fd = new FormData(formSorteo);
+            if (!formSorteo.excluir_ganadores.checked) fd.set('excluir_ganadores', '0');
+            const btn = formSorteo.querySelector('button[type="submit"]');
+            btn.disabled = true;
+            fetch(formSorteo.action, {method: 'POST', headers: ajaxHeaders, body: fd})
+                .then(r => r.json())
+                .then(d => {
+                    if (!d.success) throw new Error(d.error);
+                    premioEl.textContent = d.premio;
+                    desc.textContent = ''; info.textContent = ''; cerrar.style.display = 'none';
+                    roller.classList.remove('winner');
+                    overlay.classList.add('show');
+                    const nombres = d.nombres.length ? d.nombres : [d.ganador];
+                    let i = 0, delay = 45;
+                    const total = 2600, start = performance.now();
+                    (function tick() {
+                        roller.textContent = nombres[Math.floor(Math.random() * nombres.length)];
+                        const t = performance.now() - start;
+                        if (t < total) { delay = 45 + Math.pow(t / total, 3) * 380; setTimeout(tick, delay); }
+                        else {
+                            roller.textContent = d.ganador;
+                            roller.classList.add('winner');
+                            desc.textContent = d.descripcion;
+                            info.textContent = `Sorteado entre ${d.participantes} persona(s) y ${d.numeros} número(s)`;
+                            cerrar.style.display = '';
+                        }
+                        i++;
+                    })();
+                    cerrar.onclick = () => {
+                        const url = new URL(location.href);
+                        url.searchParams.set('tab', 'rifa');
+                        url.searchParams.set('t', Date.now());
+                        url.hash = 'historial';
+                        location.href = url.toString();
+                    };
+                })
+                .catch(e => { alert(e.message || 'Error de conexión'); btn.disabled = false; });
+        });
+    }
+})();
+</script>
+{% endblock %}
