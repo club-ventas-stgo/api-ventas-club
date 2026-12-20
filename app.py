@@ -81,6 +81,24 @@ def create_app():
     app.register_blueprint(sesiones_bp)
     app.register_blueprint(actividades_bp)
 
+    # Version de los archivos estaticos: cambia en cada deploy que los modifique,
+    # asi el navegador y el service worker nunca usan un CSS antiguo.
+    import hashlib as _hl
+    def _asset_version():
+        h = _hl.md5()
+        for rel in ('css/styles.css', 'pwa/sw.js'):
+            try:
+                with open(os.path.join(app.static_folder, rel), 'rb') as fh:
+                    h.update(fh.read())
+            except OSError:
+                pass
+        return h.hexdigest()[:10]
+    ASSET_V = _asset_version()
+
+    @app.context_processor
+    def _inject_asset_version():
+        return {'asset_v': ASSET_V}
+
     # ---------- App instalable (PWA) ----------
     from flask import send_from_directory, make_response
 
@@ -94,7 +112,9 @@ def create_app():
 
     @app.route('/sw.js')
     def pwa_service_worker():
-        resp = make_response(send_from_directory(os.path.join(app.static_folder, 'pwa'), 'sw.js'))
+        with open(os.path.join(app.static_folder, 'pwa', 'sw.js'), encoding='utf-8') as fh:
+            js = fh.read().replace('__ASSET_V__', ASSET_V)
+        resp = make_response(js)
         resp.headers['Content-Type'] = 'application/javascript'
         resp.headers['Cache-Control'] = 'no-cache'
         resp.headers['Service-Worker-Allowed'] = '/'

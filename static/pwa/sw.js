@@ -3,12 +3,11 @@
      conexion se muestra la ultima copia guardada o la pagina "sin conexion".
    - Archivos estaticos (css, iconos, bootstrap): cache con actualizacion en segundo plano.
    - Nunca guarda POST ni respuestas de la API. */
-const VERSION = 'vc-v1';
+const VERSION = 'vc-__ASSET_V__';
 const STATIC_CACHE = VERSION + '-static';
 const PAGES_CACHE = VERSION + '-pages';
 const PRECACHE = [
   '/offline',
-  '/static/css/styles.css',
   '/static/icons/icon-192x192.png',
   '/static/icons/icon-512x512.png',
   '/static/img/logo-small.png'
