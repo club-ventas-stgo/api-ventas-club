@@ -379,7 +379,7 @@ def qr_pago(codigo):
         abort(404)
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=2,
                        image_factory=qrcode.image.svg.SvgPathFillImage)
-    qr.add_data(config.texto_pago)
+    qr.add_data(url_for('actividades.pagina_pago', codigo=stand.codigo_acceso, _external=True))
     qr.make(fit=True)
     buf = io.BytesIO()
     qr.make_image().save(buf)
@@ -387,6 +387,14 @@ def qr_pago(codigo):
     resp.headers['Content-Type'] = 'image/svg+xml'
     resp.headers['Cache-Control'] = 'no-cache'
     return resp
+
+
+@actividades_bp.route('/<codigo>/pagar')
+def pagina_pago(codigo):
+    """Pagina publica que abre el QR: datos de transferencia con boton copiar."""
+    stand = get_stand_or_404(codigo)
+    config = get_config(stand)
+    return render_template('actividades/pagar.html', stand=stand, config=config)
 
 
 @actividades_bp.route('/<codigo>/actividades/config', methods=['POST'])

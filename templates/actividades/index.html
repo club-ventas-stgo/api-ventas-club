@@ -428,7 +428,7 @@
     {% if datos %}
     <div class="tile mb-3 pago-card">
         <div class="text-center">
-            <div class="small text-muted mb-2">Escanea con la cámara del celular para copiar los datos</div>
+            <div class="small text-muted mb-2">Escanea con la cámara del celular: abre una página con los datos y un botón para copiarlos</div>
             <img src="{{ url_for('actividades.qr_pago', codigo=stand.codigo_acceso, v=version) }}" alt="Código QR con los datos de transferencia" class="pago-qr">
         </div>
         <div class="pago-datos mt-3">
@@ -445,6 +445,7 @@
         <button type="button" class="btn btn-primary w-100 fw-semibold mt-3 pago-copiar" data-copiar="{{ config.texto_pago }}">
             <i class="bi bi-clipboard-check"></i> Copiar todos los datos
         </button>
+        <a href="{{ url_for('actividades.pagina_pago', codigo=stand.codigo_acceso) }}" target="_blank" class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-box-arrow-up-right"></i> Ver página de pago</a>
         <div class="small text-muted text-center mt-2">Monto: torneo {{ money(config.cuota_torneo) }} · inflable {{ money(config.cuota_inflable) }} · rifa {{ money(config.cuota_rifa) }} por número</div>
     </div>
     {% else %}

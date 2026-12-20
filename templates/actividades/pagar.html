@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a2e">
+<meta name="robots" content="noindex">
+<title>Datos de transferencia · {{ stand.nombre }}</title>
+<link rel="icon" href="/static/icons/favicon-64.png">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+         background: radial-gradient(circle at 50% 0%, #24385f, #0e1630 70%); color: #1a1a2e;
+         padding: max(1.2rem, env(safe-area-inset-top)) 1rem 2rem; display: flex; justify-content: center; }
+  .wrap { width: 100%; max-width: 440px; }
+  .head { text-align: center; color: #fff; margin-bottom: 1rem; }
+  .head img { width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  .head h1 { font-size: 1.25rem; margin: .7rem 0 .15rem; }
+  .head p { margin: 0; opacity: .75; font-size: .9rem; }
+  .card { background: #fff; border-radius: 22px; padding: 1.2rem 1.1rem; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+  .tag { display: inline-block; background: linear-gradient(135deg, #f5d77a, #c98f2a); color: #1a1a2e; font-weight: 800;
+         font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; padding: .3rem .7rem; border-radius: 999px; }
+  .fila { display: flex; align-items: center; gap: .6rem; padding: .7rem 0; border-bottom: 1px solid #f0f0f3; }
+  .fila:last-of-type { border-bottom: 0; }
+  .fila div { flex: 1; min-width: 0; }
+  .et { font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: #8e8e93; }
+  .val { font-weight: 700; font-size: 1.02rem; word-break: break-word; }
+  .mini { border: 0; background: #f2f3f7; border-radius: 10px; padding: .45rem .6rem; font-size: .78rem; font-weight: 600;
+          color: #1a1a2e; cursor: pointer; flex-shrink: 0; }
+  .mini.ok, .big.ok { background: #34c759; color: #fff; }
+  .big { width: 100%; border: 0; border-radius: 14px; padding: 1rem; font-size: 1.05rem; font-weight: 800; margin-top: 1rem;
+         background: linear-gradient(135deg, #1a1a2e, #24385f); color: #fff; cursor: pointer; }
+  .montos { margin-top: 1rem; background: #f7f8fb; border-radius: 14px; padding: .8rem .9rem; font-size: .88rem; }
+  .montos b { float: right; }
+  .montos div { padding: .2rem 0; }
+  .nota { text-align: center; color: #fff; opacity: .7; font-size: .8rem; margin-top: 1rem; }
+  .vacio { text-align: center; padding: 1.5rem .5rem; color: #6c757d; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <img src="/static/icons/icon-192x192.png" alt="">
+    <h1>{{ stand.nombre }}</h1>
+    <p>Datos para transferir</p>
+  </div>
+  <div class="card">
+    {% set datos = config.datos_pago %}
+    {% if datos %}
+    <span class="tag">Transferencia</span>
+    <div style="margin-top:.4rem">
+      {% for etiqueta, valor in datos %}
+      <div class="fila">
+        <div><div class="et">{{ etiqueta }}</div><div class="val">{{ valor }}</div></div>
+        <button type="button" class="mini" data-copiar="{{ valor }}">Copiar</button>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="big" data-copiar="{{ config.texto_pago }}" data-big>📋 Copiar todos los datos</button>
+    <div class="montos">
+      <div>🏓 Torneo de ping pong <b>${{ '{:,}'.format(config.cuota_torneo or 0).replace(',', '.') }}</b></div>
+      <div>🎈 Juego inflable <b>${{ '{:,}'.format(config.cuota_inflable or 0).replace(',', '.') }}</b></div>
+      <div>🎟️ Rifa (por número) <b>${{ '{:,}'.format(config.cuota_rifa or 0).replace(',', '.') }}</b></div>
+    </div>
+    {% else %}
+    <div class="vacio">Aún no hay datos de transferencia.</div>
+    {% endif %}
+  </div>
+  <div class="nota">Después de transferir, avísale a quien te inscribió para marcar tu pago.</div>
+</div>
+<script>
+document.querySelectorAll('[data-copiar]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var t = b.getAttribute('data-copiar'), orig = b.innerHTML;
+    function listo() { b.classList.add('ok'); b.innerHTML = b.hasAttribute('data-big') ? '✓ ¡Datos copiados!' : '✓';
+      setTimeout(function () { b.classList.remove('ok'); b.innerHTML = orig; }, 1800); }
+    function viejo() { var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+      ta.setSelectionRange(0, 99999); try { document.execCommand('copy'); } catch (e) {} ta.remove(); listo(); }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(listo, viejo); else viejo();
+  });
+});
+</script>
+</body>
+</html>
