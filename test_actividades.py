@@ -8,7 +8,7 @@ import tempfile
 from io import BytesIO
 
 TEST_DB = tempfile.mktemp(suffix='.db')
-os.environ['DATABASE_URL'] = f'sqlite:///{TEST_DB}'
+os.environ['DATABASE_URL'] = os.environ.get('TEST_DATABASE_URL') or f'sqlite:///{TEST_DB}'
 
 from app import create_app, db  # noqa: E402
 from models import Stand, ActividadRegistro, TorneoPartido, RifaSorteo, RifaPremio  # noqa: E402
@@ -190,7 +190,8 @@ def main():
             print(' -', e)
         sys.exit(1)
     print('TODO OK')
-    os.unlink(TEST_DB)
+    if os.path.exists(TEST_DB):
+        os.unlink(TEST_DB)
 
 
 if __name__ == '__main__':

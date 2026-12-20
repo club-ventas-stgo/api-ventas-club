@@ -25,9 +25,14 @@ def create_app():
     app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max upload
 
     # Fix Neon/Render postgres:// → postgresql://
+    # Usar siempre psycopg2 (el driver instalado). SQLAlchemy 2.1 cambio el
+    # driver por defecto de postgresql:// a psycopg 3, lo que botaba la app.
     uri = app.config['SQLALCHEMY_DATABASE_URI']
     if uri.startswith('postgres://'):
-        app.config['SQLALCHEMY_DATABASE_URI'] = uri.replace('postgres://', 'postgresql://', 1)
+        uri = uri.replace('postgres://', 'postgresql+psycopg2://', 1)
+    elif uri.startswith('postgresql://'):
+        uri = uri.replace('postgresql://', 'postgresql+psycopg2://', 1)
+    app.config['SQLALCHEMY_DATABASE_URI'] = uri
 
     db.init_app(app)
     migrate.init_app(app, db)
