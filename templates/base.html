@@ -6,6 +6,13 @@
     <meta name="theme-color" content="#1a1a2e">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Ventas Club">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="application-name" content="Ventas Club">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" sizes="64x64" href="{{ url_for('static', filename='icons/favicon-64.png') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-32.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
     <title>{% block title %}Ventas Club{% endblock %}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
@@ -19,7 +26,12 @@
             <a class="navbar-brand fw-bold d-flex align-items-center gap-1" href="{{ url_for('main.index') }}">
                 <img src="{{ url_for('static', filename='img/logo-small.png') }}" alt="CO" style="width: 28px; height: 28px; border-radius: 6px;"> Ventas Club
             </a>
-            {% block nav_items %}{% endblock %}
+            <div class="d-flex align-items-center gap-2 ms-auto">
+                <button type="button" class="btn btn-sm btn-instalar d-none" id="btn-instalar-app" title="Instalar como app">
+                    <i class="bi bi-download"></i><span class="d-none d-sm-inline"> Instalar app</span><span class="d-sm-none"> App</span>
+                </button>
+                {% block nav_items %}{% endblock %}
+            </div>
         </div>
     </nav>
     {% endblock %}
@@ -49,7 +61,58 @@
         {% block content %}{% endblock %}
     </main>
 
+    <!-- Instrucciones para instalar en iPhone/iPad -->
+    <div class="modal fade" id="modal-instalar-ios" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" style="border-radius: 18px;">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title fw-bold"><i class="bi bi-phone"></i> Instalar Ventas Club</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="text-center mb-2">
+                        <img src="{{ url_for('static', filename='icons/icon-192x192.png') }}" alt="" style="width: 64px; height: 64px; border-radius: 15px;">
+                    </div>
+                    <div class="ios-step"><div class="ios-step-num">1</div><div>Abre esta página en <strong>Safari</strong>.</div></div>
+                    <div class="ios-step"><div class="ios-step-num">2</div><div>Toca <strong>Compartir</strong> <i class="bi bi-box-arrow-up"></i> (abajo al centro).</div></div>
+                    <div class="ios-step"><div class="ios-step-num">3</div><div>Elige <strong>Agregar a inicio</strong> <i class="bi bi-plus-square"></i>.</div></div>
+                    <div class="ios-step"><div class="ios-step-num">4</div><div>Toca <strong>Agregar</strong>. Quedará el ícono en tu pantalla.</div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    (function () {
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch(() => {}));
+        }
+        const btn = document.getElementById('btn-instalar-app');
+        if (!btn) return;
+        const instalada = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        if (instalada) return;
+        let promptEvt = null;
+        window.addEventListener('beforeinstallprompt', e => {
+            e.preventDefault();
+            promptEvt = e;
+            btn.classList.remove('d-none');
+        });
+        window.addEventListener('appinstalled', () => btn.classList.add('d-none'));
+        const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (esIOS) btn.classList.remove('d-none');
+        btn.addEventListener('click', async () => {
+            if (promptEvt) {
+                promptEvt.prompt();
+                const r = await promptEvt.userChoice;
+                if (r.outcome === 'accepted') btn.classList.add('d-none');
+                promptEvt = null;
+            } else if (esIOS) {
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('modal-instalar-ios')).show();
+            }
+        });
+    })();
+    </script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -68,6 +68,33 @@ def create_app():
     app.register_blueprint(sesiones_bp)
     app.register_blueprint(actividades_bp)
 
+    # ---------- App instalable (PWA) ----------
+    from flask import send_from_directory, make_response
+
+    @app.route('/manifest.json')
+    @app.route('/manifest.webmanifest')
+    def pwa_manifest():
+        resp = make_response(send_from_directory(os.path.join(app.static_folder, 'pwa'), 'manifest.json'))
+        resp.headers['Content-Type'] = 'application/manifest+json'
+        resp.headers['Cache-Control'] = 'no-cache'
+        return resp
+
+    @app.route('/sw.js')
+    def pwa_service_worker():
+        resp = make_response(send_from_directory(os.path.join(app.static_folder, 'pwa'), 'sw.js'))
+        resp.headers['Content-Type'] = 'application/javascript'
+        resp.headers['Cache-Control'] = 'no-cache'
+        resp.headers['Service-Worker-Allowed'] = '/'
+        return resp
+
+    @app.route('/offline')
+    def pwa_offline():
+        return render_template('offline.html')
+
+    @app.route('/favicon.ico')
+    def favicon():
+        return send_from_directory(os.path.join(app.static_folder, 'icons'), 'favicon-64.png', mimetype='image/png')
+
     @app.route('/api/health')
     def health():
         try:
