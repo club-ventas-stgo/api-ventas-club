@@ -18,7 +18,7 @@
     <div class="col-6 col-md-4 col-lg-3">
         <div class="tile {{ 'opacity-50' if not p.activo }}" style="padding: 0;">
             {% if p.foto %}
-            <img src="{{ p.foto }}" alt="{{ p.nombre }}" style="width: 100%; height: 110px; object-fit: cover; border-radius: 18px 18px 0 0; display: block;">
+            <img src="{{ foto_url(p, 'producto') }}" loading="lazy" alt="{{ p.nombre }}" style="width: 100%; height: 110px; object-fit: cover; border-radius: 18px 18px 0 0; display: block;">
             {% else %}
             <div class="d-flex align-items-center justify-content-center" style="height: 110px; border-radius: 18px 18px 0 0; background: linear-gradient(135deg, #e0e0e0, #c0c0c0);">
                 <i class="bi bi-box text-white" style="font-size: 2rem;"></i>
@@ -67,11 +67,11 @@
                         </div>
                         <div class="mb-2">
                             <label class="form-label small fw-semibold">Precio ($)</label>
-                            <input type="number" class="form-control" name="precio" value="{{ p.precio }}" min="0" style="border-radius: 12px;">
+                            <input type="text" inputmode="numeric" autocomplete="off" class="form-control" name="precio" value="{{ p.precio }}" min="0" style="border-radius: 12px;">
                         </div>
                         <div class="mb-2">
                             <label class="form-label small fw-semibold">Stock (vacio = sin limite)</label>
-                            <input type="number" class="form-control" name="stock" value="{{ p.stock if p.stock is not none else '' }}" min="0" placeholder="Sin limite" style="border-radius: 12px;">
+                            <input type="text" inputmode="numeric" autocomplete="off" class="form-control" name="stock" value="{{ p.stock if p.stock is not none else '' }}" min="0" placeholder="Sin limite" style="border-radius: 12px;">
                             {% if p.stock is not none %}
                             <small class="text-muted">Vendidos: {{ p.stock_vendido }} | Disponible: {{ p.stock_disponible }}</small>
                             {% endif %}
@@ -118,11 +118,11 @@
                     </div>
                     <div class="mb-2">
                         <label class="form-label small fw-semibold">Precio ($)</label>
-                        <input type="number" class="form-control" name="precio" required min="0" placeholder="500" style="border-radius: 12px;">
+                        <input type="text" inputmode="numeric" autocomplete="off" class="form-control" name="precio" required min="0" placeholder="500" style="border-radius: 12px;">
                     </div>
                     <div class="mb-2">
                         <label class="form-label small fw-semibold">Stock (opcional, vacio = sin limite)</label>
-                        <input type="number" class="form-control" name="stock" min="0" placeholder="Ej: 50" style="border-radius: 12px;">
+                        <input type="text" inputmode="numeric" autocomplete="off" class="form-control" name="stock" min="0" placeholder="Ej: 50" style="border-radius: 12px;">
                     </div>
                     <div>
                         <label class="form-label small fw-semibold">Foto (opcional)</label>

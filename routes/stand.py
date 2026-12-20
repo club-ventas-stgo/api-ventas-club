@@ -3,7 +3,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from sqlalchemy import func
 from app import db
 from models import Stand, Producto, Promocion, Venta, DetalleVenta, Integrante, SesionVenta, SesionIntegrante
-from routes.main import comprimir_imagen
+from routes.utils import comprimir_imagen, parse_monto, error_respuesta, es_ajax
 
 stand_bp = Blueprint('stand', __name__, url_prefix='/s')
 
@@ -99,57 +99,63 @@ def productos(codigo):
     stand = get_stand_or_404(codigo)
 
     if request.method == 'POST':
-        nombre = request.form.get('nombre', '').strip()
-        precio = request.form.get('precio', '0')
+        volver = url_for('stand.productos', codigo=codigo)
+        nombre = request.form.get('nombre', '').strip()[:100]
+        precio = parse_monto(request.form.get('precio', ''))
 
         if not nombre:
-            flash('El nombre del producto es obligatorio.', 'danger')
-            return redirect(url_for('stand.productos', codigo=codigo))
+            return error_respuesta('Escribe el nombre del producto.', volver)
+        if precio is None or precio < 0:
+            return error_respuesta('Escribe el precio solo con números (ej: 2500 o 2.500).', volver)
 
-        try:
-            precio = int(precio)
-        except ValueError:
-            flash('El precio debe ser un número entero.', 'danger')
-            return redirect(url_for('stand.productos', codigo=codigo))
+        # Reintento o doble toque: si ya se guardo con este token, devolver el mismo
+        db.session.query(Stand).filter_by(id=stand.id).with_for_update().first()
+        client_token = (request.form.get('_token') or '').strip()[:64] or None
+        if client_token:
+            ya = Producto.query.filter_by(stand_id=stand.id, client_token=client_token).first()
+            if ya:
+                if es_ajax():
+                    return jsonify({'success': True, 'id': ya.id, 'nombre': ya.nombre, 'duplicado': True})
+                flash(f'Producto "{ya.nombre}" agregado.', 'success')
+                return redirect(volver)
 
-        # Prevent duplicates (same name, same stand)
-        existente = Producto.query.filter_by(stand_id=stand.id, nombre=nombre).first()
+        # Evitar dos productos con el mismo nombre en el stand
+        existente = Producto.query.filter(Producto.stand_id == stand.id,
+                                          func.lower(Producto.nombre) == nombre.lower()).first()
         if existente:
-            flash(f'Ya existe un producto "{nombre}".', 'warning')
-            return redirect(url_for('stand.productos', codigo=codigo))
+            return error_respuesta(f'Ya existe un producto llamado "{existente.nombre}". Edítalo o usa otro nombre.',
+                                   volver, categoria='warning')
 
-        stock = request.form.get('stock', '').strip()
+        stock_txt = request.form.get('stock', '').strip()
         stock_val = None
-        if stock:
-            try:
-                stock_val = int(stock)
-            except ValueError:
-                pass
+        if stock_txt:
+            stock_val = parse_monto(stock_txt)
+            if stock_val is None or stock_val < 0:
+                return error_respuesta('El stock debe ser un número (o déjalo vacío si no tiene límite).', volver)
 
         foto = None
         if 'foto' in request.files and request.files['foto'].filename:
             try:
                 foto = comprimir_imagen(request.files['foto'])
             except Exception:
-                flash('Error al procesar la imagen.', 'danger')
-                return redirect(url_for('stand.productos', codigo=codigo))
+                logging.exception('Error procesando foto de producto')
+                return error_respuesta('No se pudo leer la foto. Prueba con otra o súbela como JPG/PNG.', volver)
 
         try:
-            producto = Producto(stand_id=stand.id, nombre=nombre, precio=precio, stock=stock_val, foto=foto)
+            producto = Producto(stand_id=stand.id, nombre=nombre, precio=precio, stock=stock_val,
+                                foto=foto, client_token=client_token)
             db.session.add(producto)
             db.session.commit()
         except Exception:
             db.session.rollback()
-            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-                return jsonify({'success': False, 'error': 'Error al guardar el producto.'}), 500
-            flash('Error al guardar el producto.', 'danger')
-            return redirect(url_for('stand.productos', codigo=codigo))
+            logging.exception('Error guardando producto')
+            return error_respuesta('No se pudo guardar el producto. Revisa tu conexión e intenta de nuevo.', volver, status=500)
 
-        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        if es_ajax():
             return jsonify({'success': True, 'id': producto.id, 'nombre': producto.nombre})
 
         flash(f'Producto "{nombre}" agregado.', 'success')
-        return redirect(url_for('stand.productos', codigo=codigo))
+        return redirect(volver)
 
     todos = stand.productos.order_by(Producto.activo.desc(), Producto.created_at.desc()).all()
     return render_template('stand/productos.html', stand=stand, productos=todos)
@@ -158,54 +164,50 @@ def productos(codigo):
 @stand_bp.route('/<codigo>/productos/<int:producto_id>/editar', methods=['POST'])
 def editar_producto(codigo, producto_id):
     stand = get_stand_or_404(codigo)
-    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+    volver = url_for('stand.productos', codigo=codigo)
+    producto = Producto.query.filter_by(id=producto_id, stand_id=stand.id).first_or_404()
     try:
-        producto = Producto.query.filter_by(id=producto_id, stand_id=stand.id).first_or_404()
-
-        nombre = request.form.get('nombre', '').strip()
-        precio = request.form.get('precio', '0')
-
+        nombre = request.form.get('nombre', '').strip()[:100]
+        if nombre and nombre.lower() != producto.nombre.lower():
+            otro = Producto.query.filter(Producto.stand_id == stand.id, Producto.id != producto.id,
+                                         func.lower(Producto.nombre) == nombre.lower()).first()
+            if otro:
+                return error_respuesta(f'Ya existe otro producto llamado "{otro.nombre}".', volver, categoria='warning')
         if nombre:
             producto.nombre = nombre
-        try:
-            producto.precio = int(precio)
-        except ValueError:
-            if is_ajax:
-                return jsonify({'success': False, 'error': 'El precio debe ser un número entero.'}), 400
-            flash('El precio debe ser un número entero.', 'danger')
-            return redirect(url_for('stand.productos', codigo=codigo))
 
-        stock = request.form.get('stock', '').strip()
-        if stock == '':
+        precio = parse_monto(request.form.get('precio', ''))
+        if precio is None or precio < 0:
+            return error_respuesta('Escribe el precio solo con números (ej: 2500 o 2.500).', volver)
+        producto.precio = precio
+
+        stock_txt = request.form.get('stock', '').strip()
+        if stock_txt == '':
             producto.stock = None
         else:
-            try:
-                producto.stock = int(stock)
-            except ValueError:
-                pass
+            stock_val = parse_monto(stock_txt)
+            if stock_val is None or stock_val < 0:
+                return error_respuesta('El stock debe ser un número (o déjalo vacío si no tiene límite).', volver)
+            producto.stock = stock_val
 
         if 'foto' in request.files and request.files['foto'].filename:
             try:
                 producto.foto = comprimir_imagen(request.files['foto'])
             except Exception:
-                if is_ajax:
-                    return jsonify({'success': False, 'error': 'Error al procesar la imagen.'}), 500
-                flash('Error al procesar la imagen.', 'danger')
-                return redirect(url_for('stand.productos', codigo=codigo))
+                logging.exception('Error procesando foto de producto')
+                db.session.rollback()
+                return error_respuesta('No se pudo leer la foto. Prueba con otra o súbela como JPG/PNG.', volver)
 
         db.session.commit()
-
-        if is_ajax:
-            return jsonify({'success': True})
-
-        flash(f'Producto "{producto.nombre}" actualizado.', 'success')
-        return redirect(url_for('stand.productos', codigo=codigo))
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        if is_ajax:
-            return jsonify({'success': False, 'error': str(e)}), 500
-        flash(f'Error al editar producto: {e}', 'danger')
-        return redirect(url_for('stand.productos', codigo=codigo))
+        logging.exception('Error editando producto')
+        return error_respuesta('No se pudo guardar el cambio. Revisa tu conexión e intenta de nuevo.', volver, status=500)
+
+    if es_ajax():
+        return jsonify({'success': True})
+    flash(f'Producto "{producto.nombre}" actualizado.', 'success')
+    return redirect(volver)
 
 
 @stand_bp.route('/<codigo>/productos/<int:producto_id>/toggle', methods=['POST'])
@@ -262,7 +264,7 @@ def promociones(codigo):
     if request.method == 'POST':
         producto_id = request.form.get('producto_id', type=int)
         cantidad = request.form.get('cantidad', type=int)
-        precio_promocion = request.form.get('precio_promocion', type=int)
+        precio_promocion = parse_monto(request.form.get('precio_promocion'))
 
         if not producto_id or not cantidad or precio_promocion is None:
             msg = 'Debe seleccionar producto, cantidad y precio.'

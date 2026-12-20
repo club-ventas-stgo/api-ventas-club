@@ -24,16 +24,17 @@
 
 {% block content %}
 <!-- Encabezado -->
-<div class="tile mb-3 act-header">
+<div class="tile mb-3 act-header" id="act-root" data-version="{{ version }}" data-estado-url="{{ url_for('actividades.estado', codigo=stand.codigo_acceso) }}">
     <div class="d-flex align-items-center gap-2">
         <div class="act-header-icon"><i class="bi bi-stars"></i></div>
         <div class="flex-grow-1">
-            <h5 class="mb-0 fw-bold">Actividades</h5>
+            <h5 class="mb-0 fw-bold">Actividades <span class="act-live" id="act-live" title="Se actualiza solo con lo que registran otros celulares"><span class="act-live-dot"></span>En vivo</span></h5>
             <small class="text-muted">Ping pong · Inflable · Rifa — recaudado total <strong class="text-success" id="act-total-recaudado">{{ money(total_recaudado) }}</strong></small>
         </div>
         <a href="{{ url_for('actividades.exportar_excel', codigo=stand.codigo_acceso) }}" class="btn btn-sm btn-outline-success" title="Descargar Excel">
             <i class="bi bi-file-earmark-excel"></i><span class="d-none d-sm-inline"> Excel</span>
         </a>
+        <a href="{{ url_for('actividades.exportar_excel', codigo=stand.codigo_acceso) }}" data-compartir onclick="event.stopPropagation();" class="btn btn-sm btn-outline-success btn-compartir" title="Compartir Excel (WhatsApp, correo...)" aria-label="Compartir Excel"><i class="bi bi-share-fill"></i></a>
         <button class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#modal-config" title="Cuotas">
             <i class="bi bi-sliders"></i>
         </button>
@@ -730,6 +731,78 @@
         chkExcl.addEventListener('change', pintar);
     }
 
+
+    // ---------- En vivo: se actualiza solo con los cambios de otros celulares ----------
+    const root = document.getElementById('act-root');
+    let versionConocida = parseInt(root.dataset.version) || 0;
+    let ultimaInteraccion = 0;
+    ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(ev =>
+        window.addEventListener(ev, () => { ultimaInteraccion = Date.now(); }, { passive: true }));
+    window.VC_actualizarVersion = function () {
+        // Cada accion propia exitosa sube la version exactamente en 1. Asi, si la version
+        // del servidor es mayor que (inicial + acciones propias), cambio otro celular.
+        versionConocida += 1;
+    };
+    function estadoUI() {
+        const tabAct = document.querySelector('.act-tabs .control-tab.active');
+        const subAct = document.querySelector('.act-subtab.active');
+        const rondaAct = document.querySelector('.act-ronda-pill.active');
+        return {
+            y: window.scrollY,
+            tab: tabAct ? tabAct.dataset.tab : null,
+            sub: subAct ? subAct.dataset.sub : null,
+            ronda: rondaAct ? rondaAct.dataset.ronda : null,
+            t: Date.now()
+        };
+    }
+    function seguroRecargar() {
+        const a = document.activeElement;
+        if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') && a.type !== 'checkbox' && a.type !== 'radio') return false;
+        if (document.querySelector('.modal.show, .dropdown-menu.show, .sorteo-overlay.show')) return false;
+        if (document.querySelector('.act-search-results:not([hidden])')) return false;
+        if (document.querySelector('form[data-enviando="1"]')) return false;
+        if (Date.now() - ultimaInteraccion < 2500) return false;
+        return true;
+    }
+    async function sondear() {
+        if (document.hidden) return;
+        try {
+            const r = await fetch(root.dataset.estadoUrl, { cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            if (!r.ok) throw new Error();
+            const d = await r.json();
+            document.getElementById('act-live').classList.remove('off');
+            if (d.version > versionConocida) {
+                if (seguroRecargar()) {
+                    try { sessionStorage.setItem('vc-act-ui', JSON.stringify(estadoUI())); } catch (e) {}
+                    const url = new URL(location.href);
+                    url.hash = '';
+                    location.replace(url.toString());
+                } else {
+                    document.getElementById('act-live').classList.add('pending');
+                }
+            }
+        } catch (e) {
+            document.getElementById('act-live').classList.add('off');
+        }
+    }
+    setInterval(sondear, 4000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sondear(); });
+
+    // Restaurar la vista despues de una actualizacion automatica
+    try {
+        const g = JSON.parse(sessionStorage.getItem('vc-act-ui') || 'null');
+        sessionStorage.removeItem('vc-act-ui');
+        if (g && Date.now() - g.t < 15000 && !location.hash) {
+            if (g.tab) { const b = document.querySelector(`.act-tabs .control-tab[data-tab="${g.tab}"]`); if (b && !b.classList.contains('active')) b.click(); }
+            if (g.sub && typeof abrirSub === 'function') abrirSub(g.sub);
+            if (g.ronda) {
+                document.querySelectorAll('.act-ronda-pill').forEach(x => x.classList.toggle('active', x.dataset.ronda === g.ronda));
+                document.querySelectorAll('.act-ronda-panel').forEach(x => x.classList.toggle('active', x.dataset.ronda === g.ronda));
+            }
+            requestAnimationFrame(() => window.scrollTo(0, g.y || 0));
+        }
+    } catch (e) {}
+
     // ---------- Total dinamico en formularios ----------
     document.querySelectorAll('.act-registro-form').forEach(form => {
         const cuota = parseInt(form.dataset.cuota) || 0;
@@ -801,6 +874,7 @@
                         const k = b.dataset.pago, on = k === pago;
                         b.className = 'btn ' + (on ? 'btn-' : 'btn-outline-') + estilos[k];
                     });
+                    if (d.version) VC_actualizarVersion(d.version);
                     row.dataset.estado = d.estado_pago;
                     row.dataset.metodo = d.metodo_pago || '';
                     row.classList.toggle('is-pagado', d.estado_pago === 'pagado');
@@ -863,6 +937,7 @@
             .then(r => r.json())
             .then(d => {
                 if (!d.success) throw new Error(d.error);
+                if (d.version) VC_actualizarVersion(d.version);
                 card.querySelector('[data-score="1"]').textContent = d.puntos1;
                 card.querySelector('[data-score="2"]').textContent = d.puntos2;
                 const sc = card.querySelector(`[data-score="${btn.dataset.jugador}"]`);

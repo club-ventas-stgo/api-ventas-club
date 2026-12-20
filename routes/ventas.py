@@ -11,6 +11,8 @@ from routes.stand import get_stand_or_404
 
 CHILE_TZ = ZoneInfo('America/Santiago')
 
+from routes.utils import parse_monto  # noqa: E402
+
 ventas_bp = Blueprint('ventas', __name__, url_prefix='/s')
 
 
@@ -152,6 +154,21 @@ def nueva(codigo):
     is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
 
     if request.method == 'POST':
+        # Las ventas de un mismo stand se procesan en fila (bloqueo de la fila del stand):
+        # evita numeros de orden repetidos y duplicados si llega un reintento a la vez.
+        from models import Stand as _Stand
+        db.session.query(_Stand).filter_by(id=stand.id).with_for_update().first()
+
+        # Evita ventas duplicadas: el celular manda un token unico por pedido.
+        client_token = (request.form.get('_token') or '').strip()[:64] or None
+        if client_token:
+            ya = Venta.query.filter_by(stand_id=stand.id, client_token=client_token).first()
+            if ya:
+                if is_ajax:
+                    return jsonify({'success': True, 'venta_id': ya.id, 'numero_orden': ya.numero_orden, 'duplicado': True})
+                flash(f'Venta #{ya.numero_orden} ya estaba registrada.|{ya.id}', 'venta_creada')
+                return redirect(url_for('ventas.control', codigo=codigo))
+
         cliente = request.form.get('cliente_nombre', '').strip()
         metodo_pago = request.form.get('metodo_pago', 'efectivo')
         notas = request.form.get('notas', '').strip()
@@ -214,9 +231,9 @@ def nueva(codigo):
             flash('No se encontraron productos validos.', 'danger')
             return redirect(url_for('ventas.nueva', codigo=codigo))
 
-        try:
-            total_final = int(total_final_str)
-        except (ValueError, TypeError):
+        from routes.utils import parse_monto
+        total_final = parse_monto(total_final_str)
+        if total_final is None or total_final < 0:
             total_final = total_original
 
         sesion_id = request.form.get('sesion_id', type=int)
@@ -235,7 +252,8 @@ def nueva(codigo):
                 metodo_pago=metodo_pago,
                 total_original=total_original,
                 total_final=total_final,
-                notas=notas
+                notas=notas,
+                client_token=client_token
             )
             db.session.add(venta)
             db.session.flush()
@@ -287,15 +305,14 @@ def detalle(codigo, venta_id):
             venta.estado_entrega = estado_entrega
             venta.notas = notas.strip()
 
-            try:
-                venta.monto_pagado = int(monto_pagado)
-            except ValueError:
-                pass
+            from routes.utils import parse_monto
+            _m = parse_monto(monto_pagado)
+            if _m is not None and _m >= 0:
+                venta.monto_pagado = _m
 
-            try:
-                venta.total_final = int(total_final)
-            except ValueError:
-                pass
+            _t = parse_monto(total_final)
+            if _t is not None and _t >= 0:
+                venta.total_final = _t
 
             db.session.commit()
             flash('Venta actualizada.', 'success')
@@ -505,10 +522,8 @@ def editar_venta(codigo, venta_id):
             venta.cliente_nombre = cliente
             venta.notas = notas
             venta.total_original = total_original
-            try:
-                venta.total_final = int(total_final_str)
-            except (ValueError, TypeError):
-                venta.total_final = total_original
+            _t = parse_monto(total_final_str)
+            venta.total_final = _t if (_t is not None and _t >= 0) else total_original
 
             db.session.commit()
         except Exception:
@@ -625,14 +640,9 @@ def actualizar_pago(codigo, venta_id):
         monto_efectivo = request.form.get('monto_efectivo', '0')
         monto_transferencia = request.form.get('monto_transferencia', '0')
 
-        try:
-            monto_ef = int(monto_efectivo)
-        except (ValueError, TypeError):
-            monto_ef = 0
-        try:
-            monto_tr = int(monto_transferencia)
-        except (ValueError, TypeError):
-            monto_tr = 0
+        from routes.utils import parse_monto
+        monto_ef = max(0, parse_monto(monto_efectivo) or 0)
+        monto_tr = max(0, parse_monto(monto_transferencia) or 0)
 
         total_pagado = monto_ef + monto_tr
         venta.monto_pagado = total_pagado

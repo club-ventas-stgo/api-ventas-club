@@ -23,6 +23,7 @@
                class="btn btn-sm btn-light fw-semibold" style="border-radius: 8px; font-size: 0.75rem; padding: 0.2rem 0.5rem;">
                 <i class="bi bi-file-earmark-excel text-success"></i> Excel
             </a>
+        <a href="{{ url_for('sesiones.exportar_sesion_excel', codigo=stand.codigo_acceso, sesion_id=sesion.id) }}" data-compartir onclick="event.stopPropagation();" class="btn btn-sm btn-outline-success btn-compartir" title="Compartir Excel (WhatsApp, correo...)" aria-label="Compartir Excel"><i class="bi bi-share-fill"></i></a>
             {% endif %}
             {% if sesion.estado == 'abierta' %}
             <span class="badge bg-success" style="border-radius: 8px;">Abierta</span>

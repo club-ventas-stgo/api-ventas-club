@@ -1,10 +1,13 @@
 <div class="d-flex justify-content-between align-items-center mb-2">
     <h6 class="mb-0 fw-bold"><i class="bi bi-folder2-open"></i> Registros Diarios</h6>
     {% if dias %}
+    <div class="d-flex gap-1">
     <a href="{{ url_for('registros.exportar_todo_excel', codigo=stand.codigo_acceso) }}"
        class="btn btn-sm btn-success" style="border-radius: 10px; font-size: 0.75rem;">
         <i class="bi bi-file-earmark-excel"></i> Exportar
     </a>
+        <a href="{{ url_for('registros.exportar_todo_excel', codigo=stand.codigo_acceso) }}" data-compartir onclick="event.stopPropagation();" class="btn btn-sm btn-outline-success btn-compartir" title="Compartir Excel (WhatsApp, correo...)" aria-label="Compartir Excel"><i class="bi bi-share-fill"></i></a>
+    </div>
     {% endif %}
 </div>
 

@@ -20,7 +20,7 @@
         <a href="{{ url_for('stand.dashboard', codigo=stand.codigo_acceso) }}" class="tile-link">
             <div class="tile stand-tile">
                 {% if stand.foto %}
-                <img src="{{ stand.foto }}" class="stand-tile-img" alt="{{ stand.nombre }}">
+                <img src="{{ foto_url(stand, 'stand') }}" loading="lazy" class="stand-tile-img" alt="{{ stand.nombre }}">
                 {% else %}
                 <div class="stand-tile-placeholder bg-gradient" style="background: linear-gradient(135deg, #667eea, #764ba2);">
                     <i class="bi bi-shop text-white"></i>
